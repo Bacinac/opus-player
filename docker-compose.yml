@@ -31,7 +31,7 @@ services:
       - "${OPUS_RENDER_GID:-${OPUS_APP_GID:-1000}}"
     env_file: .env
     environment:
-      OPUS_DEV_RELOAD: ${OPUS_DEV_RELOAD:-0}
+      OPUS_ROLE: ${OPUS_ROLE:?set OPUS_ROLE in .env to production or development}
       OPUS_DAC_CARD: ${OPUS_DAC_CARD:-none}
       OPUS_DATABASE_URL: postgresql+psycopg://opus:${POSTGRES_PASSWORD:?set in .env}@postgres:5432/opus
       # The image deliberately has no fixed app user. Give the configured UID
@@ -111,11 +111,11 @@ services:
   frontend:
     build:
       context: ./frontend
-      target: ${OPUS_UI_TARGET:-prod}
+      target: ${OPUS_ROLE:?set OPUS_ROLE in .env to production or development}
       args:
         VITE_OPUS_DOWNLOADS_URL: ${VITE_OPUS_DOWNLOADS_URL:-}
         VITE_OPUS_LIBRARY_URL: ${VITE_OPUS_LIBRARY_URL:-}
-    image: opus/player-ui:${OPUS_UI_TARGET:-prod}
+    image: opus/player-ui:${OPUS_ROLE:?set OPUS_ROLE in .env to production or development}
     container_name: opus_player_frontend
     logging: *log
     environment:
