@@ -544,6 +544,8 @@ MAX_PROCESSES = 12
 # counting those against the same budget is how pressing the subtitle menu looked
 # like a second film had started.
 _running: dict[asyncio.subprocess.Process, str] = {}
+# which title each stream serves, as "kind:item_id"
+_what: dict[asyncio.subprocess.Process, str] = {}
 
 
 def running() -> int:
@@ -555,15 +557,20 @@ def in_flight(kind: str | None = "transcode") -> list[dict]:
     the kernel rather than remembered, so a process that died without telling us
     cannot show up here as work still being done."""
     out = []
+    ticks = os.sysconf("SC_CLK_TCK")
     for proc, doing in list(_running.items()):
         if kind is not None and doing != kind:
             continue
-        entry = {"pid": proc.pid, "doing": doing, "cpu_s": None, "rss_mb": None}
+        entry = {"pid": proc.pid, "doing": doing, "what": _what.get(proc),
+                 "cpu_s": None, "cpu_pct": None, "rss_mb": None}
         try:
             with open(f"/proc/{proc.pid}/stat") as fh:
                 fields = fh.read().rsplit(") ", 1)[1].split()
-            ticks = os.sysconf("SC_CLK_TCK")
             entry["cpu_s"] = round((int(fields[11]) + int(fields[12])) / ticks, 1)
+            with open("/proc/uptime") as fh:
+                alive = float(fh.read().split()[0]) - int(fields[19]) / ticks
+            if alive > 0:
+                entry["cpu_pct"] = round(100 * entry["cpu_s"] / alive)
             with open(f"/proc/{proc.pid}/statm") as fh:
                 entry["rss_mb"] = round(int(fh.read().split()[1]) * 4096 / 1e6)
         except (OSError, IndexError, ValueError):
@@ -628,6 +635,7 @@ async def stream(command: list[str], *, is_gone=None, kind: str = "transcode",
                 log.info("the viewer asked for a new stream; stopping their old %s", kind)
                 prev.kill()
                 _running.pop(prev, None)
+                _what.pop(prev, None)
         _refuse_past_ceiling(kind)
         proc = await asyncio.create_subprocess_exec(
             *command, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
@@ -635,6 +643,7 @@ async def stream(command: list[str], *, is_gone=None, kind: str = "transcode",
         _running[proc] = kind
         if viewer is not None:
             _live[viewer] = proc
+            _what[proc] = viewer.split(":", 1)[1]
     complaint = asyncio.create_task(proc.stderr.read())
 
     async def watch_viewer():
@@ -674,6 +683,7 @@ async def stream(command: list[str], *, is_gone=None, kind: str = "transcode",
         if watcher is not None:
             watcher.cancel()
         _running.pop(proc, None)
+        _what.pop(proc, None)
         if viewer is not None and _live.get(viewer) is proc:
             _live.pop(viewer, None)
         if proc.returncode is None:

@@ -94,7 +94,7 @@ OPEN_PREFIXES = ("/api/auth/pair", "/api/app/", "/api/pictures/")
 # household and not a person, so it is nobody here, which is the right answer
 # for a screen with a remote.
 ADMIN_PATHS = ("/api/settings", "/api/cast/options", "/api/cast/boxes", "/api/storage",
-               "/api/auth/token")
+               "/api/auth/token", "/api/activity")
 
 
 # The family album, which is the one shelf here that is not everybody's. A guest

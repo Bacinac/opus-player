@@ -61,6 +61,15 @@ def _raise_for(path: str, resp: httpx.Response) -> None:
 _kept: dict[float, httpx.AsyncClient] = {}
 
 
+async def unless_gone(coro):
+    """What the library holds under an id it handed out earlier, or None when it
+    has since let go of it. A library that cannot be reached is not that."""
+    try:
+        return await coro
+    except NotInLibrary:
+        return None
+
+
 def client(timeout: float = 30) -> httpx.AsyncClient:
     """A client to talk to the library with. Shared, and therefore **not** to be
     closed by the caller."""

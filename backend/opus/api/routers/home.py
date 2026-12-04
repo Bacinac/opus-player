@@ -36,15 +36,6 @@ async def _safe(coro, fallback):
         return fallback
 
 
-async def _unless_gone(coro):
-    """What the library holds under an id it handed out earlier, or None when it
-    has since let go of it. A library that cannot be reached is not that."""
-    try:
-        return await coro
-    except library.NotInLibrary:
-        return None
-
-
 async def _nothing() -> list:
     """A row not asked for, in the place of one asked for alongside others."""
     return []
@@ -134,7 +125,7 @@ class _Walk:
         films = [p for p in batch
                  if p.kind == "movie" and p.finished_at is None and p.position_s > 0]
         movies, episodes, tracks = await asyncio.gather(
-            asyncio.gather(*(_unless_gone(library.get(
+            asyncio.gather(*(library.unless_gone(library.get(
                 f"/video/movies/{p.item_id}", lang=self.lang)) for p in films)),
             self._by_ids("/video/episodes",
                          [p.item_id for p in batch if p.kind == "episode"], lang=self.lang),
@@ -187,7 +178,7 @@ class _Walk:
     async def _told_what_is_next(self, places: list[dict], kept: dict) -> list[dict]:
         waiting = [place["after"] for place in places if "after" in place]
         trees = await asyncio.gather(*(
-            _unless_gone(library.get(f"/video/series/{e['series_id']}", lang=self.lang))
+            library.unless_gone(library.get(f"/video/series/{e['series_id']}", lang=self.lang))
             for e in waiting))
         upcoming = {
             e["id"]: _next_episode(tree, e["season_number"], e["number"], self.seen_episodes)

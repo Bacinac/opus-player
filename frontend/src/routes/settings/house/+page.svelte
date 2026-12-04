@@ -11,18 +11,23 @@
 	// with unusually many opinions.
 
 	import { goto } from '$app/navigation';
-	import { formatBytes, t, type MessageKey } from '#lib/i18n/index.js';
+	import { duration, formatBytes, formatNumber, t, type MessageKey } from '#lib/i18n/index.js';
 	import {
 		Button,
 		Card,
 		Heading,
 		Meter,
+		Notice,
 		SaveBar,
 		SettingField,
 		SettingsDraft,
-		request
+		Stats,
+		Tag,
+		request,
+		type Stat
 	} from '#lib/kit/index.js';
 	import {
+		episodeCode,
 		me,
 		Tokens
 	} from '#lib/opus/index.js';
@@ -31,7 +36,44 @@
 	import Wants from '#lib/parts/Wants.svelte';
 	import Wiring, { type Wired } from '#lib/parts/Wiring.svelte';
 
+	type Card = {
+		kind: string;
+		title: string;
+		subtitle?: string | number | null;
+		season_number?: number;
+		number?: number;
+	};
+	type Playing = {
+		user: string;
+		card: Card | null;
+		surface: string;
+		position_s: number;
+		duration_s: number | null;
+		mode: string;
+		cpu_pct: number | null;
+		rss_mb: number | null;
+	};
+	type Process = { pid: number; doing: string; cpu_pct: number | null; rss_mb: number | null };
+	type Activity = {
+		playing: Playing[];
+		unclaimed: Process[];
+		transcodes: number;
+		limit: number;
+		load?: number[];
+		cores?: number;
+		library: {
+			passes: { name: string; done: number | null; total: number | null }[];
+			photos: string;
+			downloads: { music: number; video: number };
+			load: number[];
+			cores: number;
+		} | null;
+		library_trouble: string;
+		unnamed: string;
+	};
+
 	let people = $state<Profile[]>([]);
+	let activity = $state<Activity | null>(null);
 	let plumbing = $state(false);
 	let volumes = $state<Volume[]>([]);
 	const form = new SettingsDraft();
@@ -85,6 +127,59 @@
 		wiring = wired;
 	}
 
+	async function loadActivity() {
+		activity = await request<Activity>('/api/activity');
+	}
+
+	function load1(load: number[] | undefined, cores: number | undefined): string {
+		return load?.length ? `${formatNumber(load[0])} / ${formatNumber(cores ?? 0)}` : '—';
+	}
+
+	const stats = $derived<Stat[]>(
+		activity
+			? [
+					{ label: t('activity.playerLoad'), value: load1(activity.load, activity.cores) },
+					{
+						label: t('play.transcodes'),
+						value: `${formatNumber(activity.transcodes)} / ${formatNumber(activity.limit)}`,
+						tone: activity.transcodes >= activity.limit ? 'warn' : undefined
+					},
+					{
+						label: t('activity.libraryLoad'),
+						value: load1(activity.library?.load, activity.library?.cores)
+					},
+					{
+						label: t('activity.downloads'),
+						value: activity.library
+							? formatNumber(activity.library.downloads.music + activity.library.downloads.video)
+							: '—'
+					}
+				]
+			: []
+	);
+
+	function named(card: Card | null): string {
+		if (!card) return '—';
+		if (card.kind === 'episode' && card.season_number != null && card.number != null)
+			return `${card.title} · ${episodeCode(card.season_number, card.number)}`;
+		return card.subtitle ? `${card.title} · ${card.subtitle}` : card.title;
+	}
+
+	function mode(doing: string): string {
+		return t(`activity.mode.${doing}` as MessageKey);
+	}
+
+	function cost(cpu: number | null, rss: number | null): string {
+		return cpu == null ? '' : `${formatNumber(cpu)} % cpu · ${formatNumber(rss ?? 0)} MB`;
+	}
+
+	$effect(() => {
+		if (!me.admin) return;
+		loadActivity();
+		const beat = setInterval(loadActivity, 5000);
+		return () => clearInterval(beat);
+	});
+
 	// The door already refuses everything behind this page; the address is what
 	// is left, and an address that draws an empty frame is worse than one that
 	// takes you back where you came from. A television is inside as a box and is
@@ -116,6 +211,65 @@
 					/>
 				{/each}
 			</div>
+		</section>
+	{/if}
+
+	{#if activity}
+		<section>
+			<Heading label={t('settings.activity')} />
+			<Stats {stats} />
+			{#if activity.library_trouble}
+				<Notice tone="err">{t('activity.libraryDown', { detail: activity.library_trouble })}</Notice>
+			{/if}
+			{#if activity.unnamed}
+				<Notice tone="err">{activity.unnamed}</Notice>
+			{/if}
+			<ul class="playing">
+				{#each activity.playing as row, i (i)}
+					{@const who = people.find((p) => p.key === row.user)}
+					<li>
+						<Portrait rung="mark" hue={who?.colour || undefined} name={who?.name ?? row.user} />
+						<span class="name">{who?.name ?? row.user}</span>
+						<span class="what">{named(row.card)}</span>
+						<span class="muted">
+							{row.surface ? t(`surface.${row.surface}` as MessageKey) : ''}
+							{row.duration_s ? ` · ${duration(row.position_s)} / ${duration(row.duration_s)}` : ''}
+						</span>
+						<Tag tone={row.mode === 'transcode' ? 'warn' : 'fact'}>{mode(row.mode)}</Tag>
+						<span class="cost">{cost(row.cpu_pct, row.rss_mb)}</span>
+					</li>
+				{:else}
+					<li class="muted">{t('activity.nobody')}</li>
+				{/each}
+				{#each activity.unclaimed as proc (proc.pid)}
+					<li>
+						<span></span>
+						<span class="name">{t('activity.unclaimed')}</span>
+						<span class="what"></span>
+						<span></span>
+						<Tag tone={proc.doing === 'transcode' ? 'warn' : 'fact'}>{mode(proc.doing)}</Tag>
+						<span class="cost">{cost(proc.cpu_pct, proc.rss_mb)}</span>
+					</li>
+				{/each}
+			</ul>
+			{#if activity.library}
+				<Heading label={t('activity.background')} />
+				{#if activity.library.photos}
+					<p>{t('activity.photos', { step: activity.library.photos })}</p>
+				{/if}
+				<div class="disks">
+					{#each activity.library.passes as pass (pass.name)}
+						{#if pass.total}
+							<Meter label={pass.name} used={pass.done ?? 0} total={pass.total} bytes={false} />
+						{:else}
+							<p>{pass.name}</p>
+						{/if}
+					{/each}
+				</div>
+				{#if !activity.library.photos && !activity.library.passes.length}
+					<p class="muted">{t('activity.idle')}</p>
+				{/if}
+			{/if}
 		</section>
 	{/if}
 
@@ -220,6 +374,14 @@
 	.name {
 		flex: 1;
 	}
+	.playing li {
+		grid-template-columns: auto auto 1fr auto auto auto;
+		padding-bottom: 0.6rem;
+	}
+	.cost {
+		font-variant-numeric: tabular-nums;
+	}
+
 	.plumbing {
 		display: grid;
 		gap: 1rem;

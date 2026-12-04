@@ -4,13 +4,14 @@ catalogue."""
 from fastapi import APIRouter
 from opus_core import plugins, revision
 
-from opus.api.routers import (app, cast, explore, favorites, game, history, home,
+from opus.api.routers import (activity, app, cast, explore, favorites, game, history, home,
                               launcher, listening, photos, pictures, play, progress, radio,
                               system, users)
 from opus.plugins import PLUGINS
 
 router = APIRouter(prefix="/api")
 router.include_router(system.router)
+router.include_router(activity.router)
 router.include_router(plugins.router(PLUGINS))
 router.include_router(revision.router("opus-player"))
 router.include_router(home.router)

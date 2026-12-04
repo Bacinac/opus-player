@@ -90,6 +90,10 @@ const families = {
 		where: 'DIR_KEYS in the Library (opus-library, backend/opus/settings_store.py)',
 		members: () => ['music', 'movies', 'tv', 'video', 'photos', 'landing']
 	},
+	'activity.mode': {
+		where: 'Plan.mode and the kinds playback.stream() runs under in backend/opus/playback.py',
+		members: () => ['direct', 'remux', 'transcode', 'audio', 'subtitle', 'probe']
+	},
 	award: {
 		where: 'the bodies of AWARDS in the Library (opus-library, backend/opus/video/metadata/awards.py)',
 		members: () => ['oscar', 'palme_dor', 'golden_lion', 'golden_bear', 'bafta', 'emmy', 'golden_globe']
