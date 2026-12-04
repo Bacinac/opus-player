@@ -65,8 +65,6 @@
 			passes: { name: string; done: number | null; total: number | null }[];
 			photos: string;
 			downloads: { music: number; video: number };
-			load: number[];
-			cores: number;
 		} | null;
 		library_trouble: string;
 		unnamed: string;
@@ -131,22 +129,19 @@
 		activity = await request<Activity>('/api/activity');
 	}
 
-	function load1(load: number[] | undefined, cores: number | undefined): string {
-		return load?.length ? `${formatNumber(load[0])} / ${formatNumber(cores ?? 0)}` : '—';
-	}
-
 	const stats = $derived<Stat[]>(
 		activity
 			? [
-					{ label: t('activity.playerLoad'), value: load1(activity.load, activity.cores) },
+					{
+						label: t('activity.load'),
+						value: activity.load?.length
+							? `${formatNumber(activity.load[0])} / ${formatNumber(activity.cores ?? 0)}`
+							: '—'
+					},
 					{
 						label: t('play.transcodes'),
 						value: `${formatNumber(activity.transcodes)} / ${formatNumber(activity.limit)}`,
 						tone: activity.transcodes >= activity.limit ? 'warn' : undefined
-					},
-					{
-						label: t('activity.libraryLoad'),
-						value: load1(activity.library?.load, activity.library?.cores)
 					},
 					{
 						label: t('activity.downloads'),
