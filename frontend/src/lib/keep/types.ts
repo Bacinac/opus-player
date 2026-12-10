@@ -257,6 +257,9 @@ export type Plan = {
 		width: number;
 		height: number;
 		frame_rate?: number | null;
+		/** bits a colour of the picture holds; null where the library never learned it */
+		depth: number | null;
+		hdr: boolean;
 	};
 	preferred?: { audio: string; subtitle: string };
 	chapters?: { position: number; start_s: number; title: string }[];

@@ -17,6 +17,14 @@ POLL = 3
 STALL = 20
 MAX_BACKOFF = 60
 STABLE = 120
+# MPD's curl input can stay wedged after the network under it changes: every
+# reopen fails the same way while a fresh process gets the stream at once. One
+# reopen that does not move elapsed is enough evidence; the restart itself is
+# MPD's `kill`, which Docker's restart policy answers by starting it again.
+RESTART_AFTER = 1
+RESTART_GAP = 600
+TICK_LIMIT = 30
+UNREACHABLE = 60
 
 
 def output_status() -> dict | None:
@@ -73,6 +81,10 @@ class RadioMonitor:
         self.probed: dict[str, dict] = {}
         self.probe_at: dict[str, float] = {}
         self.probe_task: asyncio.Task | None = None
+        self.uptime: float | None = None
+        self.restarted_at = -RESTART_GAP
+        self.unreachable_since: float | None = None
+        self.unreachable_said = False
         self.reset()
 
     def reset(self, blocked=False):
@@ -87,6 +99,7 @@ class RadioMonitor:
         self.stable_at = self.progress_at
         self.next_retry = 0.0
         self.attempts = 0
+        self.futile = 0
         self.reason = None
         self.state = "idle"
         self.output = None
@@ -127,8 +140,38 @@ class RadioMonitor:
     async def tick(self):
         # Manual stop/source changes cannot slip between the check and recovery.
         async with dac._turn:
-            status, current = await dac._exchange(["status"], ["currentsong"])
-            await self.observe(status, current, output_status(), time.monotonic())
+            status, current, stats = await dac._exchange(["status"], ["currentsong"], ["stats"])
+            at = time.monotonic()
+            if self.came_back(stats) and await self.resume(status, current, at):
+                return
+            await self.observe(status, current, output_status(), at)
+
+    def came_back(self, stats) -> bool:
+        uptime = dac._number(stats.get("uptime"))
+        restarted = uptime is not None and self.uptime is not None and uptime < self.uptime
+        self.uptime = uptime
+        return restarted
+
+    async def resume(self, status, current, at) -> bool:
+        """MPD restarted under an armed station (our `kill`, a deploy, a crash):
+        it restores the queue paused with new ids, which is no listener's pause.
+        A cold start or a stop/pause someone chose is never resumed."""
+        if self.blocked or not self.address:
+            return False
+        if current.get("file") != self.address or not current.get("Id"):
+            log.warning("radio stays off: MPD restarted without the station in its queue")
+            self.reset(blocked=True)
+            return True
+        self.current = dict(current)
+        self.playlist = status.get("playlist")
+        if status.get("state") == "play":
+            return False
+        log.warning("radio resumed after MPD restarted; state was %s", status.get("state"))
+        await dac._exchange(["playid", current["Id"]])
+        self.state = "recovering"
+        self.progress_at = self.output_at = at
+        self.last_elapsed = self.last_pointer = None
+        return True
 
     async def observe(self, status, current, output, at):
         current = self.current_for(status, current)
@@ -182,6 +225,7 @@ class RadioMonitor:
         progressed = elapsed is not None and self.last_elapsed is not None and elapsed > self.last_elapsed
         if progressed:
             self.progress_at = at
+            self.futile = 0
         self.last_elapsed = elapsed
         pointer = (output or {}).get("hw_ptr")
         output_progress = bool(output) and output.get("state") == "RUNNING" \
@@ -219,9 +263,20 @@ class RadioMonitor:
             return
         self.attempts += 1
         self.next_retry = at + min(MAX_BACKOFF, STALL * (2 ** min(self.attempts - 1, 2)))
-        log.warning("radio recovery attempt=%s reason=%s elapsed=%s output=%s",
-                    self.attempts, reason, self.last_elapsed, (output or {}).get("state"))
-        await dac._exchange(["stop"], ["clearerror"], ["playid", songid])
+        if self.futile >= RESTART_AFTER and at - self.restarted_at >= RESTART_GAP:
+            log.warning("radio recovery attempt=%s reason=%s: reopening did not move elapsed, restarting MPD",
+                        self.attempts, reason)
+            self.restarted_at = at
+            self.futile = 0
+            try:
+                await dac._exchange(["kill"])
+            except dac.DacError:
+                pass  # MPD exits without answering `kill`
+        else:
+            self.futile += 1
+            log.warning("radio recovery attempt=%s reason=%s elapsed=%s output=%s",
+                        self.attempts, reason, self.last_elapsed, (output or {}).get("state"))
+            await dac._exchange(["stop"], ["clearerror"], ["playid", songid])
         self.progress_at = self.output_at = at
         self.last_elapsed = self.last_pointer = None
 
@@ -234,18 +289,38 @@ class RadioMonitor:
         if at - self.stable_at >= STABLE:
             self.attempts = 0
 
+    def reached(self, at, exc: Exception | None):
+        """Say once that MPD is out of reach, again when it stays so, and when
+        it is back; a watchdog that cannot look must not look like a quiet one."""
+        if exc is None:
+            if self.unreachable_since is not None:
+                log.info("radio watchdog reaches MPD again after %.0fs", at - self.unreachable_since)
+            self.unreachable_since = None
+            self.unreachable_said = False
+            return
+        self.state = "unavailable"
+        # Exception class, never an address that might hold a ticket.
+        if self.unreachable_since is None:
+            self.unreachable_since = at
+            log.warning("radio watchdog check failed: %s", type(exc).__name__)
+        elif not self.unreachable_said and at - self.unreachable_since >= UNREACHABLE:
+            self.unreachable_said = True
+            log.error("radio watchdog has not reached MPD for %.0fs: %s",
+                      at - self.unreachable_since, type(exc).__name__)
+
     async def run(self):
-        log.info("radio watchdog started: stall=%ss max_backoff=%ss; speaker audio unmeasured", STALL, MAX_BACKOFF)
+        log.info("radio watchdog started: stall=%ss max_backoff=%ss restart_after=%s; speaker audio unmeasured",
+                 STALL, MAX_BACKOFF, RESTART_AFTER)
         try:
             while True:
                 try:
-                    await self.tick()
+                    await asyncio.wait_for(self.tick(), TICK_LIMIT)
+                    self.reached(time.monotonic(), None)
                 except Exception as exc:
-                    self.state = "unavailable"
-                    # Exception class, never an address that might hold a ticket.
-                    log.warning("radio watchdog check failed: %s", type(exc).__name__)
+                    self.reached(time.monotonic(), exc)
                 await asyncio.sleep(POLL)
         finally:
+            log.warning("radio watchdog stopped")
             if self.probe_task and not self.probe_task.done():
                 self.probe_task.cancel()
                 await asyncio.gather(self.probe_task, return_exceptions=True)

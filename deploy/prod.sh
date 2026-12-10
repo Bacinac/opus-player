@@ -20,7 +20,7 @@ opus_deploy_module() {
 	# once the prune evicted it an unchanged dac rebuilt into a new image and was
 	# recreated under a playing station. MPD restores its queue paused (right for
 	# a cold boot), so a replacement made here puts back what was playing.
-	ssh "${SSH_HOST}" "sudo pct exec ${LXC_ID} -- sh -s $(git rev-parse HEAD:dac) ${LXC_PATH}" <<'EOF'
+	opus_guest "sh -s $(git rev-parse HEAD:dac) ${GUEST_PATH}" <<'EOF'
 set -eu
 tree=$1
 cd "$2"

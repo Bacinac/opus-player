@@ -13,6 +13,7 @@
 import { playOf } from '#lib/opus/photos.js';
 import { hasEngine } from '#lib/keep/queue.svelte.js';
 import { onBox } from '#lib/tv/bridge.js';
+import type { SeatAbility } from '#lib/ask/seat.js';
 
 export type Ability = {
 	/** what it can render — decoded here, or handed whole to an amplifier */
@@ -86,6 +87,18 @@ export function here(): Ability {
 		...seen,
 		engine: false
 	};
+}
+
+/** What mpv on a seat decodes for sound: ffmpeg's decoders, in software, which
+ *  is allowed. Only the picture has to come off the GPU. */
+const SEAT_SOUND = [
+	'aac', 'ac3', 'eac3', 'dts', 'dca', 'truehd', 'mlp', 'flac', 'alac', 'opus', 'vorbis',
+	'mp3', 'mp2', 'pcm_s16le', 'pcm_s24le', 'pcm_s32le'
+];
+
+/** A Ponistra OS seat: the machine's own player on the same screen as this page. */
+export function seatHere(seat: SeatAbility): Ability {
+	return { codecs: SEAT_SOUND, widest: {}, channels: seat.channels, ...panel(), engine: true };
 }
 
 /** Whether this place can be handed this sound track as it is.

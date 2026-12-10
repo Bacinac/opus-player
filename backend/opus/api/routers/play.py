@@ -86,6 +86,9 @@ def _from_library(media: dict) -> dict:
         ],
         "hdr": any(s["kind"] == "video" and s.get("color_transfer") in playback.HDR_TRANSFERS
                    for s in streams),
+        # how many bits a colour of the picture holds, or None where the library
+        # never learned it: a decoder that does 8-bit HEVC is not one that does 10
+        "depth": next((s.get("bit_depth") for s in streams if s["kind"] == "video"), None),
         # a television can run at the film's own rate, but only if something
         # tells it what that is — and the container usually does not
         "frame_rate": next((s.get("frame_rate") for s in streams
@@ -168,6 +171,8 @@ async def plan(kind: str, item_id: int, can_decode: bool = False,
             "height": media.get("height"),
             "size": media.get("size"),
             "frame_rate": facts["frame_rate"],
+            "depth": facts["depth"],
+            "hdr": facts["hdr"],
         },
         # where the film changes scene, as the disc that made it said. Ten
         # seconds at a time is how you look for something you nearly remember;

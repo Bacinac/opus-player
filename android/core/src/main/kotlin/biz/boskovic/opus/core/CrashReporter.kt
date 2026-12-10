@@ -65,8 +65,12 @@ object CrashReporter {
         }.start()
     }
 
-    /** A 401 keeps the file for a start that has a credential; any other 4xx is
-     *  a report the server will never take, so it is dropped. */
+    /** Whether a sent report is finished with. A 401 waits for a start that has
+     *  a credential and a 429 for a minute with room; any other 4xx is a report
+     *  the server will never take, so it is dropped. */
+    internal fun spent(code: Int): Boolean =
+        code in 200..299 || (code in 400..499 && code != 401 && code != 429)
+
     fun flush(context: Context, client: OkHttpClient) {
         val file = File(context.applicationContext.filesDir, FILE)
         if (!file.exists()) return
@@ -77,9 +81,7 @@ object CrashReporter {
                 .build()
             try {
                 client.newCall(request).execute().use { response ->
-                    if (response.isSuccessful || (response.code in 400..499 && response.code != 401)) {
-                        file.delete()
-                    }
+                    if (spent(response.code)) file.delete()
                     if (!response.isSuccessful) Log.w(TAG, "crash report refused: HTTP ${response.code}")
                 }
             } catch (failure: java.io.IOException) {

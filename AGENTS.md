@@ -6,8 +6,8 @@ The whole text of a rule in brackets: the `memory_read` tool.
 
 ### Working rules
 
-- Ask OPUS · Library on the spot for everything about what exists, pictures, radio stations and map tiles included, keep only where someone stopped, and never fetch from the internet in the player. `[opus-player/no-catalogue]`
 - Choose playback (`native`, `html5`, `cast`) and surface (`tv`, `desktop`, `tablet`, `mobile`) independently, the surface from device capability (`pointer`, `hover`, width) with an explicit override, never from the user agent. `[opus-player/two-seams]`
+- Ask OPUS · Library on the spot for everything about what exists, pictures, radio stations and map tiles included, keep only where someone stopped, and never fetch from the internet in the player. `[opus-player/no-catalogue]`
 
 ### Further rules
 

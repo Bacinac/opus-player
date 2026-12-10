@@ -1,12 +1,219 @@
 import { t } from '#lib/i18n/index.js';
 import { request, withLang } from '#lib/kit/index.js';
-import { asked, encodable, hears, here } from '#lib/ask/ability.js';
+import { asked, encodable, hears, here, seatHere, type Ability } from '#lib/ask/ability.js';
 import { reach } from '#lib/ask/reach.js';
+import { onSeat, Seat, SeatRefused, type SeatTrack } from '#lib/ask/seat.js';
+import { hasEngine } from '#lib/keep/queue.svelte.js';
 import type { Card, EngineTrack, Plan } from '#lib/keep/types.js';
 import { pictureSize } from '#lib/say/says.js';
 import { onBox } from '#lib/tv/bridge.js';
 
 type Refused = { failed: (detail: string, status?: number) => void };
+type Subtitle = { url: string; lang: string; label: string };
+
+/** What the engine is doing, in one shape whoever plays. */
+type Now = {
+	position: number;
+	duration: number;
+	playing: boolean;
+	ended: boolean;
+	audio: EngineTrack[];
+	text: EngineTrack[];
+	decoder: string;
+	dropped: number;
+	picture: string;
+	stalls?: number;
+	bandwidth?: number;
+	rate?: number;
+	/** already in words, said once per change */
+	error?: string;
+};
+
+/** A player that is not this page: the television's wrapper, or a seat's mpv.
+ *  `false` from a command is a refusal already said. */
+interface Drive {
+	place(): Ability;
+	canVideo(codec: string, width: number, height: number, depth: number | null): boolean;
+	pictures(place: Ability): Promise<string[]>;
+	play(url: string, at: number, subs: Subtitle[], audio: string, text: string, frameRate: number, title: string): boolean;
+	toggle(): void;
+	seek(at: number): boolean;
+	stop(): void;
+	captionsUp(raised: boolean): void;
+	chooseAudio(index: number): void;
+	chooseText(index: number | null): void;
+	/** null while there is nothing to read; only `error` where it failed before playing */
+	look(): Now | { error: string } | null;
+	/** whether the picture is drawn behind this page, which has to get out of its way */
+	behind: boolean;
+	release(): void;
+}
+
+class OnBox implements Drive {
+	behind = true;
+	#failed: (detail: string) => void;
+
+	constructor(failed: (detail: string) => void) {
+		this.#failed = failed;
+	}
+
+	#ask(asking: (box: NonNullable<Window['opusTv']>) => void): boolean {
+		return onBox((box) => {
+			asking(box);
+			return true;
+		}, this.#failed) ?? false;
+	}
+
+	place() {
+		return here();
+	}
+
+	canVideo(codec: string, width: number, height: number) {
+		return onBox((box) => box.canVideo(codec, width, height), this.#failed) === true;
+	}
+
+	pictures(place: Ability) {
+		return encodable(place);
+	}
+
+	play(url: string, at: number, subs: Subtitle[], audio: string, text: string, frameRate: number) {
+		return this.#ask((box) => box.play(url, at, JSON.stringify(subs), audio, text, frameRate));
+	}
+
+	toggle() {
+		this.#ask((box) => box.toggle());
+	}
+
+	seek(at: number) {
+		return this.#ask((box) => box.seek(at));
+	}
+
+	stop() {
+		this.#ask((box) => box.stop());
+	}
+
+	captionsUp(raised: boolean) {
+		this.#ask((box) => box.captionsUp(raised));
+	}
+
+	chooseAudio(index: number) {
+		this.#ask((box) => box.chooseAudio(index));
+	}
+
+	chooseText(index: number | null) {
+		this.#ask((box) => box.chooseText(index ?? -1));
+	}
+
+	/** Asked on a clock rather than reported: the engine draws on a surface and
+	 *  knows nothing about this page, and one crossing per look is cheaper than
+	 *  one per field. */
+	look(): Now | null {
+		const raw = onBox((box) => box.state(), this.#failed);
+		if (!raw) return null;
+		const now = JSON.parse(raw) as Omit<Now, 'error'> & { error?: string };
+		// no player behind the engine — between two films, or while the panel
+		// changes mode — answers {}, and its undefined position is not a place
+		// in the film to report to the server
+		if (typeof now.position !== 'number') return null;
+		return { ...now, error: now.error ? t('play.engineFailed', { detail: now.error }) : undefined };
+	}
+
+	release() {}
+}
+
+/** A Ponistra OS seat: mpv over the whole screen, this page left as its remote. */
+class OnSeat implements Drive {
+	behind = false;
+	#seat: Seat;
+	#gone = false;
+
+	constructor(seat: Seat) {
+		this.#seat = seat;
+	}
+
+	place() {
+		return seatHere(this.#seat.ability);
+	}
+
+	canVideo(codec: string, width: number, height: number, depth: number | null) {
+		return this.#seat.decodes(codec, width, height, depth);
+	}
+
+	/** what a re-encode may come in: only what the GPU says it decodes */
+	async pictures() {
+		return ['hevc', 'h264'].filter((codec) => this.#seat.decodes(codec, 1920, 1080, 8));
+	}
+
+	play(url: string, at: number, subs: Subtitle[], audio: string, text: string, _frameRate: number, title: string) {
+		this.#seat.open(url, at, title, subs.map((sub) => ({ url: sub.url, lang: sub.lang, title: sub.label })), audio, text);
+		return true;
+	}
+
+	toggle() {
+		this.#seat.toggle();
+	}
+
+	seek(at: number) {
+		this.#seat.seek(at);
+		return true;
+	}
+
+	stop() {
+		this.#seat.stop();
+	}
+
+	captionsUp() {}
+
+	chooseAudio(index: number) {
+		this.#seat.audio(index);
+	}
+
+	chooseText(index: number | null) {
+		this.#seat.subtitle(index ?? 0);
+	}
+
+	look(): Now | { error: string } | null {
+		const seat = this.#seat;
+		const error = seat.fault
+			? seat.fault.code === 'decode_software'
+				? t('play.seatSoftware', { codec: seat.fault.message })
+				: t('play.engineFailed', { detail: seat.fault.message || seat.fault.code })
+			: seat.lost
+				? t('play.seatLost')
+				: undefined;
+		const now = seat.now;
+		if (!now) return error ? { error } : null;
+		const listed = (type: SeatTrack['type']) =>
+			now.tracks
+				.filter((track) => track.type === type)
+				.map((track) => ({
+					index: track.id,
+					lang: track.lang,
+					label: track.title || track.lang.toUpperCase(),
+					channels: null,
+					codec: track.codec,
+					chosen: track.selected
+				}));
+		return {
+			position: now.position,
+			duration: now.duration,
+			playing: now.state === 'playing',
+			ended: Boolean(seat.ended) && !error,
+			audio: listed('audio'),
+			text: listed('sub'),
+			decoder: now.hwdec,
+			dropped: 0,
+			picture: '',
+			error
+		};
+	}
+
+	release() {
+		if (this.#gone) return;
+		this.#gone = true;
+		this.#seat.close();
+	}
+}
 
 export class FilmEngine {
 	// When the box plays for itself the picture is drawn behind this page and
@@ -37,6 +244,7 @@ export class FilmEngine {
 	#prefix = '';
 	#failed: (detail: string) => void;
 	#said = '';
+	#drive: Drive | null = null;
 
 	/** `failed` is where a refusal is said: while a film is on the engine the
 	 *  page is hidden behind it, and a toast would be said to nobody. */
@@ -44,31 +252,44 @@ export class FilmEngine {
 		this.#failed = failed;
 	}
 
-	#ask(asking: (box: NonNullable<Window['opusTv']>) => void): boolean {
-		return onBox((box) => {
-			asking(box);
+	/** Whether a player other than this page takes the film: the television's
+	 *  wrapper, or the machine's own on a Ponistra OS seat. A seat whose bridge
+	 *  does not answer, or answers without saying what it decodes, is said as a
+	 *  failure and plays nothing; the page never takes the film over quietly. */
+	async take(): Promise<boolean> {
+		if (this.#drive) return true;
+		if (hasEngine()) {
+			this.#drive = new OnBox(this.#failed);
 			return true;
-		}, this.#failed) ?? false;
+		}
+		if (!(await onSeat())) return false;
+		try {
+			this.#drive = new OnSeat(await Seat.connect());
+		} catch (why) {
+			const silent = why instanceof SeatRefused && why.why === 'silent';
+			this.#failed(t(silent ? 'play.seatSilent' : 'play.seatUnreachable'));
+		}
+		return true;
 	}
 
 	/** `slower` is a connection already known to be no faster than this, in
 	 *  kbit/s: the film is planned again for it instead of measuring. */
 	async plan(card: Card, audio: number, refused: Refused, slower?: number): Promise<{ plan: Plan; audio: number } | null> {
+		const drive = this.#drive;
+		if (!drive) return null;
 		const base = `/api/play/${card.kind}/${card.id}`;
+		const place = drive.place();
 		const [pass, native, measured] = await Promise.all([
 			request<{ prefix: string; ticket: string }>(`${base}/ticket`, {}, refused),
-			request<Plan>(withLang(`${base}/plan?${asked(here(), { native: true, canDecode: true })}`), {}, refused),
+			request<Plan>(withLang(`${base}/plan?${asked(place, { native: true, canDecode: true })}`), {}, refused),
 			slower ?? reach()
 		]);
 		if (!pass || !native) return null;
 		this.#prefix = pass.prefix;
 		this.#pass = `ticket=${encodeURIComponent(pass.ticket)}`;
-		const place = here();
 		const track = native.audio.find((a) => a.index === audio) ?? native.audio[0];
-		const video = onBox((box) => box.canVideo(
-			native.source.video_codec ?? '', native.source.width ?? 0, native.source.height ?? 0
-		), this.#failed);
-		const hasVideo = video === true;
+		const source = native.source;
+		const hasVideo = drive.canVideo(source.video_codec ?? '', source.width ?? 0, source.height ?? 0, source.depth);
 		// Sound is the one thing a box can be unable to render while decoding the
 		// picture perfectly. What it CAN render travels with the request, so the
 		// server rebuilds around the box rather than around an assumption: a 7.1
@@ -82,7 +303,7 @@ export class FilmEngine {
 			native: true,
 			rebuildAudio: !hasAudio,
 			reach: measured,
-			decodes: await encodable(place)
+			decodes: await drive.pictures(place)
 		});
 		const made = await request<Plan>(withLang(`${base}/plan?${this.#query}`), {}, refused);
 		if (!made) return null;
@@ -91,6 +312,7 @@ export class FilmEngine {
 	}
 
 	start(plan: Plan, at: number): boolean {
+		if (!this.#drive) return false;
 		const from = this.rebuilt ? Math.floor(at) : 0;
 		const rebase = this.rebuilt ? `&t=${from}${plan.mode === 'remux' ? '&snap=1' : ''}` : '';
 		// The catalogue went and found the Croatian subtitle and put it beside the
@@ -103,15 +325,14 @@ export class FilmEngine {
 		}));
 		this.from = from;
 		this.at = this.rebuilt ? 0 : at;
-		return this.#ask((box) =>
-			box.play(
-				`${location.origin}${this.#prefix}stream?${this.#query}&${this.#pass}${this.rebuilt ? `&t=${from}` : ''}`,
-				this.rebuilt ? 0 : at,
-				JSON.stringify(tracks),
-				plan.preferred?.audio ?? '',
-				plan.preferred?.subtitle ?? '',
-				plan.source?.frame_rate ?? 0
-			)
+		return this.#drive.play(
+			`${location.origin}${this.#prefix}stream?${this.#query}&${this.#pass}${this.rebuilt ? `&t=${from}` : ''}`,
+			this.rebuilt ? 0 : at,
+			tracks,
+			plan.preferred?.audio ?? '',
+			plan.preferred?.subtitle ?? '',
+			plan.source?.frame_rate ?? 0,
+			plan.title
 		);
 	}
 
@@ -120,12 +341,12 @@ export class FilmEngine {
 			this.start(plan, at);
 			return;
 		}
-		if (this.#ask((box) => box.seek(at))) this.at = at;
+		if (this.#drive?.seek(at)) this.at = at;
 	}
 
 	chooseAudio(plan: Plan, index: number, at: number) {
 		if (!this.rebuilt) {
-			this.#ask((box) => box.chooseAudio(index));
+			this.#drive?.chooseAudio(index);
 			return;
 		}
 		this.#query = this.#query.replace(/audio=\d+/, `audio=${index}`);
@@ -133,47 +354,34 @@ export class FilmEngine {
 	}
 
 	chooseText(index: number | null) {
-		this.#ask((box) => box.chooseText(index ?? -1));
+		this.#drive?.chooseText(index);
 	}
 
 	toggle() {
-		this.#ask((box) => box.toggle());
+		this.#drive?.toggle();
 	}
 
 	stop() {
-		this.#ask((box) => box.stop());
+		this.#drive?.stop();
+	}
+
+	/** Let go of whoever plays: a seat's mpv is quit when its bridge closes. */
+	release() {
+		this.#drive?.release();
+		this.#drive = null;
 	}
 
 	captionsUp(raised: boolean) {
-		this.#ask((box) => box.captionsUp(raised));
+		this.#drive?.captionsUp(raised);
 	}
 
-	/** What the engine is doing now, and whether the film has come to its end.
-	 *  Asked on a clock rather than reported: it draws on a surface and knows
-	 *  nothing about this page, and one crossing per look is cheaper than one
-	 *  per field. */
+	/** What the engine is doing now, and whether the film has come to its end. */
 	look(): boolean {
-		const raw = onBox((box) => box.state(), this.#failed);
-		if (!raw) return false;
-		const now = JSON.parse(raw) as {
-			position: number;
-			duration: number;
-			playing: boolean;
-			ended: boolean;
-			audio: EngineTrack[];
-			text: EngineTrack[];
-			decoder: string;
-			dropped: number;
-			picture: string;
-			stalls?: number;
-			bandwidth?: number;
-			rate?: number;
-			error?: string;
-		};
-		// no player behind the engine — between two films, or while the panel
-		// changes mode — answers {}, and its undefined position is not a place
-		// in the film to report to the server
-		if (typeof now.position !== 'number') return false;
+		const now = this.#drive?.look();
+		if (!now) return false;
+		if (now.error !== this.#said && now.error) this.#failed(now.error);
+		this.#said = now.error ?? '';
+		if (!('position' in now)) return false;
 		this.at = now.position;
 		this.length = now.duration;
 		this.playing = now.playing;
@@ -186,14 +394,13 @@ export class FilmEngine {
 		this.stalls = now.stalls ?? 0;
 		this.bandwidth = now.bandwidth ?? 0;
 		this.rate = now.rate ?? 0;
-		if (now.error && now.error !== this.#said) this.#failed(t('play.engineFailed', { detail: now.error }));
-		this.#said = now.error ?? '';
 		return now.ended;
 	}
 
 	/** The page has to be see-through for the picture behind it to be seen, and
 	 *  see-through means the library is still there — posters showing through a
 	 *  film. What is not the film gets out of the way for as long as one is on.
+	 *  A seat's mpv draws over the page instead, which stays as it is.
 	 *
 	 *  Set here rather than in a stylesheet: the document's own background is
 	 *  painted by rules that belong to every module, and a component reaching
@@ -201,6 +408,7 @@ export class FilmEngine {
 	 *  quietly lose. It lost — an opaque body over a film that was playing the
 	 *  whole time. */
 	uncover(stage: HTMLElement | null): () => void {
+		if (!this.#drive?.behind) return () => {};
 		const body = document.body;
 		const was = { background: body.style.background, overflow: body.style.overflow };
 		body.style.background = 'transparent';

@@ -1,7 +1,9 @@
 """Opt-in integration: real MPD, disposable null output, local HTTP radio.
 
-OPUS_TEST_MPD must name a throwaway MPD, never the household DAC. The first
-connection stalls without closing; only reopening the stream restores audio.
+OPUS_TEST_MPD must name a throwaway MPD, never the household DAC, run under a
+restart policy (the development `dac` container is one): an outage that outlives
+one reopen makes the watchdog restart MPD. The first connection stalls without
+closing; only reopening the stream restores audio.
 """
 import asyncio
 import os
@@ -66,12 +68,18 @@ def test_real_mpd_recovers_a_stalled_http_stream(monkeypatch, failure):
         monkeypatch.setattr(watchdog, "output_status", lambda: None)
         seen = []
         empty_stopped = False
+        down = 0
         try:
             await dac.play([url], 0)
             for step in range(360):
-                status, current = await dac._talk(["status"], ["currentsong"])
-                empty_stopped |= status.get("state") == "stop" and not current
-                await m.tick()
+                try:
+                    status, current = await dac._talk(["status"], ["currentsong"])
+                    empty_stopped |= status.get("state") == "stop" and not current
+                    await m.tick()
+                except dac.DacError:
+                    down += 1  # MPD restarting after the watchdog's `kill`
+                    await asyncio.sleep(.5)
+                    continue
                 seen.append(m.state)
                 if m.state == "healthy" and len(connections) == 1:
                     stall.set()
@@ -85,8 +93,11 @@ def test_real_mpd_recovers_a_stalled_http_stream(monkeypatch, failure):
             assert len(connections) > failures
             if failure != "stall":
                 assert empty_stopped, "must reproduce MPD losing currentsong at EOF"
+                # the second outage outlives one reopen, so MPD itself is restarted
+                assert m.restarted_at > 0
             assert m.state == "healthy"
-            print(f"real MPD recovered: failure={failure} connections={len(connections)} attempts={m.attempts} empty_stopped={empty_stopped}")
+            print(f"real MPD recovered: failure={failure} connections={len(connections)} attempts={m.attempts} "
+                  f"empty_stopped={empty_stopped} mpd_down_checks={down}")
             await dac.control("pause")
             count = len(connections)
             await asyncio.sleep(2.5)

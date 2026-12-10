@@ -270,3 +270,15 @@ def test_a_compact_audio_head_does_not_start_an_encoder(monkeypatch):
     monkeypatch.setattr(play, "rebuilt", must_not_run)
     answer = run(play.stream("track", 5, request(method="HEAD", path="/api/play/track/5/stream"), compact=True))
     assert answer.status_code == 200 and answer.media_type == "audio/ogg"
+
+
+def test_a_plan_says_how_deep_the_picture_is_and_whether_it_is_hdr():
+    video = {"kind": "video", "position": 0, "codec": "hevc", "bit_depth": 10, "color_transfer": "smpte2084"}
+    facts = play._from_library({"streams": [video]})
+    assert (facts["depth"], facts["hdr"]) == (10, True)
+
+
+def test_a_picture_of_unknown_depth_is_said_to_be_unknown():
+    video = {"kind": "video", "position": 0, "codec": "h264", "bit_depth": None, "color_transfer": ""}
+    facts = play._from_library({"streams": [video]})
+    assert (facts["depth"], facts["hdr"]) == (None, False)

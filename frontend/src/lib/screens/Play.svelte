@@ -24,7 +24,7 @@
 	import { surface } from '#lib/keep/surface.svelte.js';
 	import { asked, decodes, encodable, here } from '#lib/ask/ability.js';
 	import { narrower, reach, Stalls } from '#lib/ask/reach.js';
-	import { hasEngine, queue } from '#lib/keep/queue.svelte.js';
+	import { queue } from '#lib/keep/queue.svelte.js';
 	import type { Card, Plan } from '#lib/keep/types.js';
 	import { film, type FilmOnTv } from '#lib/keep/film.svelte.js';
 	import { televisions, tvFilm, type Box } from '#lib/keep/tvFilm.svelte.js';
@@ -210,7 +210,7 @@
 	}
 
 	async function settle() {
-		if (hasEngine()) {
+		if (await engine.take()) {
 			await handOver();
 			return;
 		}
@@ -645,6 +645,7 @@
 	$effect(() => () => {
 		gone = true;
 		if (engine.on) engine.stop();
+		engine.release();
 		requestAnimationFrame(() => {
 			if (opener?.isConnected && opener !== document.body) opener.focus({ preventScroll: true });
 		});

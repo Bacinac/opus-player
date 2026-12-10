@@ -21,6 +21,21 @@ attempts health says `failed`, but retries continue once a minute. A lost
 buffering rather than an intentional stop. Stop/pause must go through the OPUS
 control API (as DIDA does), so their intent can be distinguished from a stream EOF.
 
+A reopen that does not move elapsed restarts MPD itself: MPD's curl input can
+stay wedged after the network under it changes (an HTTP/2 connection reused
+after a NAT swap is the likely case), failing every reopen while a fresh process
+gets the stream at once. The watchdog sends MPD `kill`, at most once in ten
+minutes, and Docker's `unless-stopped` policy starts the `dac` container again.
+The watchdog recognises any MPD restart (its own, a deploy, a crash) by `uptime`
+from `stats` going down. MPD restores its queue paused (`restore_paused`) and
+with new song ids, which is no listener's pause: if a station was armed and
+nobody stopped or paused it, the watchdog plays that queue item again. A cold
+start, or a station somebody stopped or paused, stays silent. When the station
+is no longer in the restored queue, the watchdog disarms and logs it. When MPD
+cannot be reached, the watchdog logs it once, again after a minute, and again
+when MPD answers. Each check is bounded to 30 seconds, and the watchdog logs
+when it stops.
+
 MPD's curl input has a 20-second low-speed timeout (less than one byte/second)
 and TCP keepalive. Thus a connected but silent network cannot wait indefinitely.
 This measures transferred bytes, not programme loudness. It does not treat
@@ -36,7 +51,8 @@ verification needs an explicitly configured microphone/feedback input.
 
 Unit tests cover stalls, error stops, bounded recovery, source changes and
 manual cancellation. `tests/test_dac_watchdog_live.py` is opt-in via
-`OPUS_TEST_MPD`: point it ONLY at a disposable MPD with null output. It serves
+`OPUS_TEST_MPD`: point it ONLY at a disposable MPD with null output. That MPD must run
+under a restart policy, because the eof and reset cases restart it. It serves
 a local streaming WAV, stalls, closes, or resets the first connection after
 playback is healthy, and verifies reopening and recovery without operator
 input. Never run it against the household DAC.

@@ -14,6 +14,8 @@ that silently hands back nothing is worse than one that fails.
 import json
 import logging
 import re
+import time
+from collections import Counter
 from io import BytesIO
 from pathlib import Path
 from typing import Annotated
@@ -115,14 +117,47 @@ class Crash(BaseModel):
     device: str = Field("", max_length=200)
 
 
+class _Quota:
+    """Reports per minute, per reporter and in all. The log is capped, so a
+    flood does not fill the disk: it pushes the real lines out instead. Refusal
+    is said once per reporter and minute, never once per refused report."""
+    WINDOW = 60.0
+    PER_REPORTER = 10
+    IN_ALL = 60
+
+    def __init__(self):
+        self.started = -self.WINDOW
+        self.counts: Counter[str] = Counter()
+        self.said: set[str] = set()
+
+    def take(self, who: str, at: float) -> bool:
+        if at - self.started >= self.WINDOW:
+            self.started, self.counts, self.said = at, Counter(), set()
+        if self.counts[who] < self.PER_REPORTER and self.counts.total() < self.IN_ALL:
+            self.counts[who] += 1
+            return True
+        if who not in self.said:
+            self.said.add(who)
+            log.warning("app reports from %s refused for the rest of the minute: %d from it, %d in all",
+                        who, self.counts[who], self.counts.total())
+        return False
+
+
+_quota = _Quota()
+
+
 async def _reporter(request: Request) -> str:
     """Who is reporting, under an open prefix: the car's bearer, a person's
-    cookie or a box that was let in. A stranger cannot fill the log."""
+    cookie or a box that was let in. A stranger cannot fill the log, and
+    neither can one of ours past its share of the minute."""
     found = await auth.person(request.cookies.get(opus_auth.SESSION_COOKIE), auth.bearer_of(request))
     box = None if found else await auth.box_of(request)
     if found is None and box is None:
         raise HTTPException(401, "authentication required")
-    return found.name if found else box.name
+    who = found.name if found else box.name
+    if not _quota.take(who, time.monotonic()):
+        raise HTTPException(429, "too many reports this minute")
+    return who
 
 
 @router.post("/app/crash-report", status_code=204)

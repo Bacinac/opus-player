@@ -1,5 +1,7 @@
 """A radio may claim play while elapsed/audio output stop moving."""
 
+import logging
+
 import pytest
 
 from conftest import run
@@ -81,9 +83,11 @@ def test_recovery_keeps_retrying_with_bounded_backoff(rig):
         for at in (21, 42, 63, 82, 103):
             await observe(m, at)
         assert m.attempts == 3 and m.state == "failed"
-        assert len(commands) == 9
+        # the second futile reopen restarts MPD once; later ones only reopen
+        assert commands == [["stop"], ["clearerror"], ["playid", "19"], ["kill"],
+                            ["stop"], ["clearerror"], ["playid", "19"]]
         await observe(m, 142)
-        assert m.attempts == 4 and len(commands) == 12
+        assert m.attempts == 4 and len(commands) == 10
         await observe(m, 145, elapsed=1, pointer=200)
         await observe(m, 148, elapsed=4, pointer=300)
         assert m.state == "healthy"
@@ -145,7 +149,7 @@ def test_http_eof_without_current_song_or_status_error_reopens_same_id(rig):
         await m.observe(status, {}, {"state": "closed"}, 6)
         assert len(commands) == 3  # failed reopen doesn't erase retry intent
         await m.observe(status, {}, {"state": "closed"}, 24)
-        assert len(commands) == 6
+        assert commands[3:] == [["kill"]]  # the reopen did not help
     run(scenario())
 
 
@@ -236,3 +240,88 @@ def test_health_for_a_replaced_station_does_not_inherit_the_previous_reading(rig
     m, _ = rig
     run(observe(m, 0))
     assert m.snapshot("https://another.invalid/radio")["state"] == "unknown"
+
+
+def test_a_reopen_that_does_not_move_elapsed_restarts_mpd_and_the_station_resumes(rig):
+    m, commands = rig
+
+    async def scenario():
+        assert not m.came_back({"uptime": "5000"})
+        await observe(m, 0)
+        await observe(m, 3, state="play", error="Operation too slow", elapsed=0)
+        assert commands == [["stop"], ["clearerror"], ["playid", "19"]]
+        await observe(m, 30, state="play", error="Operation too slow", elapsed=0)
+        assert commands[-1] == ["kill"]
+        commands.clear()
+        # MPD is back: queue restored paused, under a new id
+        assert m.came_back({"uptime": "1"})
+        restored = {"file": STATION, "Id": "1"}
+        assert await m.resume({"state": "pause", "playlist": "2"}, restored, 33)
+        assert commands == [["playid", "1"]] and not m.blocked and m.address == STATION
+        await m.observe({"state": "play", "elapsed": "1", "songid": "1", "playlist": "2"}, restored, None, 36)
+        await m.observe({"state": "play", "elapsed": "4", "songid": "1", "playlist": "2"}, restored, None, 39)
+        assert m.state == "healthy" and m.futile == 0
+    run(scenario())
+
+
+def test_mpd_is_restarted_at_most_once_per_gap(rig):
+    m, commands = rig
+
+    async def scenario():
+        await observe(m, 0)
+        for at in range(3, 500, 21):
+            await observe(m, at, error="Operation too slow", elapsed=0)
+        assert commands.count(["kill"]) == 1
+        await observe(m, 700, error="Operation too slow", elapsed=0)
+        assert commands.count(["kill"]) == 2
+    run(scenario())
+
+
+def test_progress_between_reopens_never_restarts_mpd(rig):
+    m, commands = rig
+
+    async def scenario():
+        await observe(m, 0)
+        await observe(m, 21)
+        await observe(m, 24, elapsed=11)
+        await observe(m, 27, elapsed=12)
+        await observe(m, 48, elapsed=12)
+        assert ["kill"] not in commands and commands.count(["playid", "19"]) == 2
+    run(scenario())
+
+
+@pytest.mark.parametrize("state", ["pause", "stop"])
+def test_an_mpd_restart_never_resumes_what_a_listener_stopped_or_a_cold_start(rig, state):
+    m, commands = rig
+
+    async def scenario():
+        assert not await m.resume({"state": state}, CURRENT, 0)  # nothing armed
+        await observe(m, 0)
+        await dac.control(state)
+        commands.clear()
+        assert not await m.resume({"state": "pause"}, {"file": STATION, "Id": "1"}, 3)
+        assert commands == []
+    run(scenario())
+
+
+def test_an_mpd_restart_without_the_station_disarms_loudly(rig, caplog):
+    m, commands = rig
+
+    async def scenario():
+        await observe(m, 0)
+        assert await m.resume({"state": "pause"}, {}, 3)
+        assert commands == [] and m.blocked
+    run(scenario())
+    assert "without the station" in caplog.text
+
+
+def test_an_unreachable_mpd_is_said_once_then_again_when_it_lasts_and_when_back(rig, caplog):
+    m, _ = rig
+    caplog.set_level(logging.INFO, logger="opus.dac_watchdog")
+    for at in range(0, 90, 3):
+        m.reached(at, dac.DacError("refused"))
+    assert m.state == "unavailable"
+    assert caplog.text.count("check failed: DacError") == 1
+    assert caplog.text.count("has not reached MPD for 60s") == 1
+    m.reached(93, None)
+    assert "reaches MPD again after 93s" in caplog.text
