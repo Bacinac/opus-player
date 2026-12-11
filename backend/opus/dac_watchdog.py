@@ -22,7 +22,9 @@ STABLE = 120
 # reopen that does not move elapsed is enough evidence; the restart itself is
 # MPD's `kill`, which Docker's restart policy answers by starting it again.
 RESTART_AFTER = 1
-RESTART_GAP = 600
+# Long enough for a fresh MPD to be given two reopens; a longer gap left a second
+# wedge inside it silent until the gap ran out.
+RESTART_GAP = 120
 TICK_LIMIT = 30
 UNREACHABLE = 60
 

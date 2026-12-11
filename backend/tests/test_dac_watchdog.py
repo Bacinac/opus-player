@@ -269,10 +269,10 @@ def test_mpd_is_restarted_at_most_once_per_gap(rig):
 
     async def scenario():
         await observe(m, 0)
-        for at in range(3, 500, 21):
+        for at in range(3, 110, 21):
             await observe(m, at, error="Operation too slow", elapsed=0)
         assert commands.count(["kill"]) == 1
-        await observe(m, 700, error="Operation too slow", elapsed=0)
+        await observe(m, 300, error="Operation too slow", elapsed=0)
         assert commands.count(["kill"]) == 2
     run(scenario())
 

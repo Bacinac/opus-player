@@ -90,8 +90,8 @@ input {
     low_speed_limit  "1"
     low_speed_time   "20"
     tcp_keepalive    "yes"
-    tcp_keepidle     "10"
-    tcp_keepintvl    "5"
+    tcp_keepidle     "5"
+    tcp_keepintvl    "1"
 }
 
 decoder {

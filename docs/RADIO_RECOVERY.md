@@ -21,11 +21,22 @@ attempts health says `failed`, but retries continue once a minute. A lost
 buffering rather than an intentional stop. Stop/pause must go through the OPUS
 control API (as DIDA does), so their intent can be distinguished from a stream EOF.
 
-A reopen that does not move elapsed restarts MPD itself: MPD's curl input can
-stay wedged after the network under it changes (an HTTP/2 connection reused
-after a NAT swap is the likely case), failing every reopen while a fresh process
-gets the stream at once. The watchdog sends MPD `kill`, at most once in ten
-minutes, and Docker's `unless-stopped` policy starts the `dac` container again.
+A connection the network dropped under MPD (a router failover forgets the NAT
+entry) used to wedge the radio: curl keeps an HTTP/2 connection for the next
+request, so every reopen went into the dead one and failed with `Operation too
+slow`, while a fresh process got the stream at once. Reproduced on the dev MPD
+by dropping the connection's packets (11.12.2026). The kernel's defaults hold
+such a connection for about fifteen minutes, because data waiting to be
+acknowledged switches keepalive off. The `dac` container therefore runs with
+`net.ipv4.tcp_retries2=5` (unacknowledged data gives up after 13 seconds) and
+MPD's keepalive probes an idle connection after 5 seconds, every second (curl
+sends nine, so a dead one is gone in 14 seconds). The connection is dead before
+the watchdog reopens the station, and the reopen makes a new one.
+
+Behind that stands a restart of MPD itself, for a wedge of another kind: a
+reopen that does not move elapsed makes the watchdog send MPD `kill`, at most
+once in two minutes, and Docker's `unless-stopped` policy starts the `dac`
+container again.
 The watchdog recognises any MPD restart (its own, a deploy, a crash) by `uptime`
 from `stats` going down. MPD restores its queue paused (`restore_paused`) and
 with new song ids, which is no listener's pause: if a station was armed and

@@ -104,6 +104,12 @@ services:
     # does not reach the DAC as a dropout
     cap_add:
       - SYS_NICE
+    # A connection the network dropped under MPD (a router failover forgets the
+    # NAT entry) must die before the watchdog reopens the station: curl keeps an
+    # HTTP/2 connection for the next request, and the kernel's defaults hold a
+    # dead one for a quarter of an hour, every reopen going into it.
+    sysctls:
+      net.ipv4.tcp_retries2: 5
     mem_limit: ${OPUS_DAC_MEMORY_LIMIT:-512m}
     pids_limit: ${OPUS_DAC_PIDS_LIMIT:-64}
     restart: unless-stopped
