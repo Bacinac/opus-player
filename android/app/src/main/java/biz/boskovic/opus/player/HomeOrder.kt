@@ -16,6 +16,7 @@ internal object HomeOrder {
         "com.netflix.ninja",
         "com.aspiro.tidal",
         "com.spotify.tv.android",
+        "com.google.android.youtube.tv",
     )
 
     private const val PREFS = "opus_home"

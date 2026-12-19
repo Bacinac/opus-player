@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test
 
 class HomeActivityTest {
     @Test
-    fun `home offers the six applications chosen for the television`() {
+    fun `home offers the seven applications chosen for the television`() {
         assertEquals(
             listOf(
                 "biz.boskovic.opus.player",
@@ -14,6 +14,7 @@ class HomeActivityTest {
                 "com.netflix.ninja",
                 "com.aspiro.tidal",
                 "com.spotify.tv.android",
+                "com.google.android.youtube.tv",
             ),
             HomeOrder.PRIMARY,
         )
