@@ -14,18 +14,25 @@ internal object HomeOrder {
         "com.uniqcast.uniqtv.eronet",
         "hr.a1.android.tv.xploretv",
         "com.netflix.ninja",
+        "com.google.android.youtube.tv",
         "com.aspiro.tidal",
         "com.spotify.tv.android",
-        "com.google.android.youtube.tv",
     )
 
     private const val PREFS = "opus_home"
     private const val ORDER = "app_order"
 
     fun items(context: Context): List<String> {
+        return ordered(prefs(context).getString(ORDER, "").orEmpty().split(','))
+    }
+
+    fun ordered(saved: List<String>): List<String> {
         val defaults = PRIMARY + CAMERAS
-        val saved = prefs(context).getString(ORDER, "").orEmpty().split(',').filter { it in defaults }
-        return (saved + defaults).distinct()
+        val order = saved.filter { it in defaults }.distinct().toMutableList()
+        defaults.forEachIndexed { index, key ->
+            if (key !in order) order.add(index, key)
+        }
+        return order
     }
 
     fun move(context: Context, key: String, by: Int): Boolean {
