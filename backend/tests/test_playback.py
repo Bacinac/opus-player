@@ -293,3 +293,17 @@ def test_profile_five_needs_both_decoder_and_display():
     assert decide(media, **BOX, decodes={"dvhe.05"}).mode == "direct"
     assert decide(media, **BOX, decodes={"dvhe.05"}, rebuild_audio=True).mode == "transcode"
     assert decide({**media, "dv_profile": 7}, **BOX).mode == "direct"
+
+
+def test_profile_five_preserves_pq_on_hdr10_output(monkeypatch):
+    media = {**DUNE, "dv_profile": 5}
+    assert not decide(media, **BOX, decodes={"hevc"}).hdr10
+    for reach in (None, 3500):
+        plan = decide(media, **BOX, reach=reach, decodes={"hevc", "hevc.hdr10"})
+        assert (plan.mode, plan.codec, plan.hdr10) == ("transcode", "hevc", True)
+    monkeypatch.setattr(playback, "render_node", lambda: "/dev/dri/renderD129")
+    monkeypatch.setattr(playback, "render_node_openable", lambda node: True)
+    monkeypatch.setattr(playback, "_ffmpeg", lambda: "ffmpeg")
+    command = playback.transcode_command("film.mkv", 3840, 2152, hdr=True, hdr10=True, out="hevc")
+    assert "main10" in command
+    assert "apply_dovi=1:format=p010:primaries=bt2020:transfer=smpte2084:matrix=bt2020:tonemap=none" in command[command.index("-vf") + 1]

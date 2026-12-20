@@ -156,6 +156,7 @@ class Plan:
     codec: str = ""
     # a film squeezed to a connection: the whole stream's rate, sound included
     kbps: int | None = None
+    hdr10: bool = False
 
 
 def carried_kbps(media: dict) -> int | None:
@@ -165,7 +166,7 @@ def carried_kbps(media: dict) -> int | None:
 
 
 def _squeezed(width: int, height: int, max_width: int | None, max_height: int | None,
-              reach: int, decodes: set[str]) -> Plan:
+              reach: int, decodes: set[str], hdr10: bool) -> Plan:
     out = "hevc" if "hevc" in decodes else "h264"
     budget = int(reach * SHARE)
     picture = max(budget - LEAN_SOUND_KBPS, LEAST_PICTURE_KBPS)
@@ -175,7 +176,7 @@ def _squeezed(width: int, height: int, max_width: int | None, max_height: int | 
     w, h = fit(width, height, box_w, box_h)
     return Plan("transcode", f"the connection carries {reach} kbit/s; the film is re-encoded "
                 f"to {picture + LEAN_SOUND_KBPS} kbit/s", w, h, out,
-                picture + LEAN_SOUND_KBPS)
+                picture + LEAN_SOUND_KBPS, hdr10)
 
 
 def fit(src_w: int, src_h: int, box_w: int, box_h: int) -> tuple[int, int]:
@@ -215,16 +216,17 @@ def decide(media: dict, *, can_decode: bool, max_height: int | None,
     `decodes` the pictures it can be handed a re-encode in."""
     codec, width, height, container = _source(media)
 
+    hdr10 = native and media.get("dv_profile") == 5 and {"hevc", "hevc.hdr10"} <= decodes
     carried = carried_kbps(media)
     if reach and carried and carried * HEADROOM > reach:
-        return _squeezed(width, height, max_width, max_height, reach, decodes)
+        return _squeezed(width, height, max_width, max_height, reach, decodes, hdr10)
 
     # Profile 5 has no HDR10 base layer. HEVC support alone says nothing
     # about the colour conversion or the negotiated HDMI output.
     if media.get("dv_profile") == 5 and not (native and can_decode and "dvhe.05" in decodes and not rebuild_audio):
         size = _shrunk(width, height, max_width, max_height) or (width, height)
         return Plan("transcode", "Dolby Vision profile 5 requires a compatible decoder and display",
-                    *size, "hevc" if "hevc" in decodes else "h264")
+                    *size, "hevc" if "hevc" in decodes else "h264", hdr10=hdr10)
 
     # An engine running on the television opens the containers this library is
     # actually in, and decodes them on hardware that was built for it. Every
@@ -459,7 +461,7 @@ HDR_TRANSFERS = {"smpte2084", "arib-std-b67"}
 
 
 def transcode_command(path: str, width: int, height: int, start: float = 0,
-                      audio: int = 0, hdr: bool = False,
+                      audio: int = 0, hdr: bool = False, hdr10: bool = False,
                       sound: Sound = STEREO, codec: str = "", out: str = "h264",
                       kbps: int | None = None) -> list[str]:
     """Decode and encode on the GPU, both. The 10-bit sources need saying out
@@ -488,11 +490,15 @@ def transcode_command(path: str, width: int, height: int, start: float = 0,
     if hdr:
         devices = ["-init_hw_device", f"vaapi=va:{node}",
                    "-init_hw_device", "opencl=ocl@va", "-filter_hw_device", "ocl"]
+        conversion = (
+            "format=p010:primaries=bt2020:transfer=smpte2084:matrix=bt2020:tonemap=none:desat=0"
+            if hdr10 else
+            "format=nv12:primaries=bt709:transfer=bt709:matrix=bt709:tonemap=bt2390:peak=100:desat=0"
+        )
         picture = (
             f"scale_vaapi=w={width}:h={height}:format=p010"
             ",hwmap=derive_device=opencl"
-            ",tonemap_opencl=apply_dovi=1:format=nv12:primaries=bt709:transfer=bt709"
-            ":matrix=bt709:tonemap=bt2390:peak=100:desat=0"
+            f",tonemap_opencl=apply_dovi=1:{conversion}"
             ",hwmap=derive_device=vaapi:reverse=1,format=vaapi"
         )
     else:
@@ -513,7 +519,7 @@ def transcode_command(path: str, width: int, height: int, start: float = 0,
         "-i", path,
         "-map", "0:v:0", "-map", f"0:a:{audio}?",
         "-vf", picture,
-        *_encoder_args(out, kbps),
+        *_encoder_args(out, kbps, hdr10),
         *_audio_args(sound, trim=False),
         # delay_moov holds the first fragment until every track has reached its
         # end. Without it, a file whose sound is stored after a whole GOP of
@@ -525,8 +531,8 @@ def transcode_command(path: str, width: int, height: int, start: float = 0,
     ]
 
 
-def _encoder_args(out: str, kbps: int | None) -> list[str]:
-    encoder = ["-c:v", "hevc_vaapi", "-profile:v", "main", "-tag:v", "hvc1"] if out == "hevc" \
+def _encoder_args(out: str, kbps: int | None, hdr10: bool = False) -> list[str]:
+    encoder = ["-c:v", "hevc_vaapi", "-profile:v", "main10" if hdr10 else "main", "-tag:v", "hvc1"] if out == "hevc" \
         else ["-c:v", "h264_vaapi"]
     if kbps is None:
         return [*encoder, "-qp", "24"]

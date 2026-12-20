@@ -291,8 +291,10 @@ export class FilmEngine {
 		const source = native.source;
 		const hasVideo = drive.canVideo(source.video_codec ?? '', source.width ?? 0, source.height ?? 0, source.depth);
 		const pictures = await drive.pictures(place);
-		if (source.dv_profile === 5 && drive.canVideo('dvhe.05', source.width ?? 0, source.height ?? 0, source.depth)) {
-			pictures.push('dvhe.05');
+		if (source.dv_profile === 5) {
+			for (const codec of ['dvhe.05', 'hevc.hdr10']) {
+				if (drive.canVideo(codec, source.width ?? 0, source.height ?? 0, source.depth)) pictures.push(codec);
+			}
 		}
 		// Sound is the one thing a box can be unable to render while decoding the
 		// picture perfectly. What it CAN render travels with the request, so the

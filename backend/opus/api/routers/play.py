@@ -449,7 +449,7 @@ async def _rebuild_command(media: dict, chosen: playback.Plan, facts: dict, t: f
             if chosen.mode == "remux"
             else playback.transcode_command(media["path"], chosen.width or 1920,
                                             chosen.height or 1080, t, audio,
-                                            hdr=facts["hdr"], sound=sound,
+                                            hdr=facts["hdr"], hdr10=chosen.hdr10, sound=sound,
                                             codec=(media.get("video_codec") or "").lower(),
                                             out=chosen.codec or "h264", kbps=chosen.kbps)
         )

@@ -62,6 +62,7 @@ object Box {
         "h264" to "video/avc",
         "hevc" to "video/hevc",
         "dvhe.05" to "video/dolby-vision",
+        "hevc.hdr10" to "video/hevc",
         "av1" to "video/av01",
         "vp9" to "video/x-vnd.on2.vp9",
         "mpeg2video" to "video/mpeg2",
@@ -131,13 +132,17 @@ object Box {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
         val mime = VIDEO_MIME[codec.lowercase()] ?: return false
         val format = MediaFormat.createVideoFormat(mime, width.coerceAtLeast(2), height.coerceAtLeast(2))
-        if (mime == "video/dolby-vision") {
+        val vision = mime == "video/dolby-vision"
+        if (vision || codec == "hevc.hdr10") {
             val display = ContextCompat.getDisplayOrDefault(context)
             @Suppress("DEPRECATION")
             val types = if (Build.VERSION.SDK_INT >= 34) display.mode.supportedHdrTypes
                 else display.hdrCapabilities?.supportedHdrTypes ?: return false
-            if (Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION !in types) return false
-            format.setInteger(MediaFormat.KEY_PROFILE, CodecProfileLevel.DolbyVisionProfileDvheStn)
+            val required = if (vision) Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION
+                else Display.HdrCapabilities.HDR_TYPE_HDR10
+            if (required !in types) return false
+            format.setInteger(MediaFormat.KEY_PROFILE, if (vision) CodecProfileLevel.DolbyVisionProfileDvheStn
+                else CodecProfileLevel.HEVCProfileMain10)
         }
         return MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
             if (info.isEncoder || !info.isHardwareAccelerated ||
