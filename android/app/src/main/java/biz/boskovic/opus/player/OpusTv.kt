@@ -139,7 +139,7 @@ class OpusTv(private val host: PlayerActivity, private val engine: Engine) {
     @JavascriptInterface
     fun canVideo(key: String, codec: String, width: Int, height: Int): Boolean {
         admit(key)
-        return Box.hardwareDecodesVideo(codec, width, height)
+        return Box.hardwareDecodesVideo(host, codec, width, height)
     }
 
     @JavascriptInterface

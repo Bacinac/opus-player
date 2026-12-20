@@ -219,6 +219,13 @@ def decide(media: dict, *, can_decode: bool, max_height: int | None,
     if reach and carried and carried * HEADROOM > reach:
         return _squeezed(width, height, max_width, max_height, reach, decodes)
 
+    # Profile 5 has no HDR10 base layer. HEVC support alone says nothing
+    # about the colour conversion or the negotiated HDMI output.
+    if media.get("dv_profile") == 5 and not (native and can_decode and "dvhe.05" in decodes and not rebuild_audio):
+        size = _shrunk(width, height, max_width, max_height) or (width, height)
+        return Plan("transcode", "Dolby Vision profile 5 requires a compatible decoder and display",
+                    *size, "hevc" if "hevc" in decodes else "h264")
+
     # An engine running on the television opens the containers this library is
     # actually in, and decodes them on hardware that was built for it. Every
     # question below is a browser's question; asking them of a native TV engine
@@ -484,7 +491,7 @@ def transcode_command(path: str, width: int, height: int, start: float = 0,
         picture = (
             f"scale_vaapi=w={width}:h={height}:format=p010"
             ",hwmap=derive_device=opencl"
-            ",tonemap_opencl=format=nv12:primaries=bt709:transfer=bt709"
+            ",tonemap_opencl=apply_dovi=1:format=nv12:primaries=bt709:transfer=bt709"
             ":matrix=bt709:tonemap=bt2390:peak=100:desat=0"
             ",hwmap=derive_device=vaapi:reverse=1,format=vaapi"
         )

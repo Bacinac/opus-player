@@ -7,6 +7,7 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.MediaFormat
 import android.media.AudioTrack
+import android.media.MediaCodecInfo.CodecProfileLevel
 import android.media.MediaCodecList
 import android.os.Build
 import android.view.Display
@@ -60,6 +61,7 @@ object Box {
     private val VIDEO_MIME = mapOf(
         "h264" to "video/avc",
         "hevc" to "video/hevc",
+        "dvhe.05" to "video/dolby-vision",
         "av1" to "video/av01",
         "vp9" to "video/x-vnd.on2.vp9",
         "mpeg2video" to "video/mpeg2",
@@ -125,10 +127,18 @@ object Box {
      * API 28 has no reliable way to distinguish a hardware decoder from a
      * software one. Treat it as unavailable so the server makes the supported
      * H.264 stream instead of quietly consuming the TV's CPU. */
-    fun hardwareDecodesVideo(codec: String, width: Int, height: Int): Boolean {
+    fun hardwareDecodesVideo(context: Context, codec: String, width: Int, height: Int): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
         val mime = VIDEO_MIME[codec.lowercase()] ?: return false
         val format = MediaFormat.createVideoFormat(mime, width.coerceAtLeast(2), height.coerceAtLeast(2))
+        if (mime == "video/dolby-vision") {
+            val display = ContextCompat.getDisplayOrDefault(context)
+            @Suppress("DEPRECATION")
+            val types = if (Build.VERSION.SDK_INT >= 34) display.mode.supportedHdrTypes
+                else display.hdrCapabilities?.supportedHdrTypes ?: return false
+            if (Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION !in types) return false
+            format.setInteger(MediaFormat.KEY_PROFILE, CodecProfileLevel.DolbyVisionProfileDvheStn)
+        }
         return MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
             if (info.isEncoder || !info.isHardwareAccelerated ||
                 info.supportedTypes.none { it.equals(mime, ignoreCase = true) }) return@any false

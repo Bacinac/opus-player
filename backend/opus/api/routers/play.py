@@ -84,7 +84,7 @@ def _from_library(media: dict) -> dict:
              "channels": s["channels"], "title": s.get("title") or ""}
             for s in streams if s["kind"] == "audio"
         ],
-        "hdr": any(s["kind"] == "video" and s.get("color_transfer") in playback.HDR_TRANSFERS
+        "hdr": media.get("dv_profile") == 5 or any(s["kind"] == "video" and s.get("color_transfer") in playback.HDR_TRANSFERS
                    for s in streams),
         # how many bits a colour of the picture holds, or None where the library
         # never learned it: a decoder that does 8-bit HEVC is not one that does 10
@@ -172,6 +172,7 @@ async def plan(kind: str, item_id: int, can_decode: bool = False,
             "size": media.get("size"),
             "frame_rate": facts["frame_rate"],
             "depth": facts["depth"],
+            "dv_profile": media.get("dv_profile"),
             "hdr": facts["hdr"],
         },
         # where the film changes scene, as the disc that made it said. Ten

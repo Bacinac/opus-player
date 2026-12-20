@@ -259,6 +259,7 @@ export type Plan = {
 		frame_rate?: number | null;
 		/** bits a colour of the picture holds; null where the library never learned it */
 		depth: number | null;
+		dv_profile?: number | null;
 		hdr: boolean;
 	};
 	preferred?: { audio: string; subtitle: string };

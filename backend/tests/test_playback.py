@@ -282,3 +282,14 @@ def test_a_picture_of_unknown_depth_is_said_to_be_unknown():
     video = {"kind": "video", "position": 0, "codec": "h264", "bit_depth": None, "color_transfer": ""}
     facts = play._from_library({"streams": [video]})
     assert (facts["depth"], facts["hdr"]) == (None, False)
+
+
+def test_profile_five_needs_both_decoder_and_display():
+    media = {**FILM, "dv_profile": 5, "streams": [{"kind": "video", "color_transfer": ""}]}
+    assert play._from_library(media)["hdr"]
+    assert decide(media, **BOX).mode == "transcode"
+    plan = decide(media, **BOX, decodes={"hevc"})
+    assert (plan.mode, plan.codec) == ("transcode", "hevc")
+    assert decide(media, **BOX, decodes={"dvhe.05"}).mode == "direct"
+    assert decide(media, **BOX, decodes={"dvhe.05"}, rebuild_audio=True).mode == "transcode"
+    assert decide({**media, "dv_profile": 7}, **BOX).mode == "direct"

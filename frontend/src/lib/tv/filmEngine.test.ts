@@ -154,3 +154,12 @@ test('letting go closes the bridge, and the page is left as it is under mpv', as
 	engine.release();
 	expect(bridge.closed).toBe(true);
 });
+
+test('HEVC alone does not advertise Dolby Vision profile 5', async () => {
+	source = { ...source, dv_profile: 5 };
+	const { engine } = await seated();
+	await engine.plan(card, 1, { failed: () => {} }, 50_000);
+	const last = asked.filter((address) => address.includes('/plan?')).at(-1)!;
+	expect(last).toContain('decodes=hevc,h264');
+	expect(last).not.toContain('dvhe.05');
+});

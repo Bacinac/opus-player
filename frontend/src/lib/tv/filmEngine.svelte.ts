@@ -290,6 +290,10 @@ export class FilmEngine {
 		const track = native.audio.find((a) => a.index === audio) ?? native.audio[0];
 		const source = native.source;
 		const hasVideo = drive.canVideo(source.video_codec ?? '', source.width ?? 0, source.height ?? 0, source.depth);
+		const pictures = await drive.pictures(place);
+		if (source.dv_profile === 5 && drive.canVideo('dvhe.05', source.width ?? 0, source.height ?? 0, source.depth)) {
+			pictures.push('dvhe.05');
+		}
 		// Sound is the one thing a box can be unable to render while decoding the
 		// picture perfectly. What it CAN render travels with the request, so the
 		// server rebuilds around the box rather than around an assumption: a 7.1
@@ -303,7 +307,7 @@ export class FilmEngine {
 			native: true,
 			rebuildAudio: !hasAudio,
 			reach: measured,
-			decodes: await drive.pictures(place)
+			decodes: pictures
 		});
 		const made = await request<Plan>(withLang(`${base}/plan?${this.#query}`), {}, refused);
 		if (!made) return null;
