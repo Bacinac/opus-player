@@ -233,6 +233,13 @@
 		if (path === '/api/auth/cars') return answer({ cars: [{ id: 1, name: 'Family car', seen_at: '2026-09-18T17:20:00Z' }] });
 		if (path.startsWith('/api/auth/')) return answer({ ok: true });
 		if (path === '/api/users' && method === 'GET') return answer(clone(people));
+		// a quiet house: nobody watching, nothing transcoding, and beside it the
+		// two downloads the Library demo shows on their way
+		if (path === '/api/activity') return answer({
+			playing: [], unclaimed: [], transcodes: 0, limit: 3, load: [0.42, 0.38, 0.35], cores: 8,
+			library: { passes: [], photos: '', downloads: { music: 1, video: 1 } },
+			library_trouble: '', unnamed: ''
+		});
 		if (/^\/api\/users\/[^/]+\/pick$/.test(path)) return answer({ ok: true, profile });
 		if (/^\/api\/users\//.test(path)) return answer({ ok: true });
 		const owned = h.movies.filter((m) => m.state !== 'downloading');
