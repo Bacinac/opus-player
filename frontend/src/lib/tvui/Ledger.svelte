@@ -131,7 +131,7 @@
 	.line :global(.lead),
 	.line :global(.side) {
 		flex: none;
-		font-size: 0.85em;
+		font-size: var(--fs-m);
 		font-variant-numeric: tabular-nums;
 		color: var(--muted);
 	}

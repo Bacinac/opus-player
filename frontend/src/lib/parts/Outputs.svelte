@@ -73,7 +73,7 @@
 <style>
 	.vol {
 		font-variant-numeric: tabular-nums;
-		font-size: 0.8em;
+		font-size: var(--fs-s);
 		color: var(--muted);
 	}
 	.vol.muted-out {

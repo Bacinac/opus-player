@@ -15,7 +15,7 @@
 	import PhotoQuery from '#lib/opus/PhotoQuery.svelte';
 	import PhotoTimeline from '#lib/opus/PhotoTimeline.svelte';
 	import PhotoToTv from '#lib/parts/PhotoToTv.svelte';
-	import type { Photo } from '#lib/keep/tvPhoto.svelte.js';
+	import { tvPhoto, type Photo } from '#lib/keep/tvPhoto.svelte.js';
 	import Keyboard from '#lib/parts/Keyboard.svelte';
 	import { askRecordings, recordingOf } from '#lib/ask/ability.js';
 	import PlaceMap from '#lib/parts/PlaceMap.svelte';
@@ -521,7 +521,7 @@
 		     many of them at once. Three of a shelf of forty thousand is a shelf
 		     you scroll rather than look at — and at 186px each was an UPSCALE of
 		     the 350px file behind it, so it was blurry as well as sparse. -->
-		<PhotoTimeline person={who?.id} place={here ?? undefined} search={searched || undefined} tile={surface.isTv ? 100 : 156} rail={surface.isTv ? 'start' : 'end'} plays={recordingOf} actions={surface.isTv ? undefined : toTv} bind:open={viewing} />
+		<PhotoTimeline person={who?.id} place={here ?? undefined} search={searched || undefined} tile={surface.isTv ? 100 : 156} rail={surface.isTv ? 'start' : 'end'} plays={recordingOf} still={tvPhoto.on !== null} actions={surface.isTv ? undefined : toTv} bind:open={viewing} />
 	{/key}
 {/if}
 

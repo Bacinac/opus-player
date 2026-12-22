@@ -97,6 +97,6 @@
 	.inside em {
 		font-style: normal;
 		color: var(--muted);
-		font-size: 0.88em;
+		font-size: var(--fs-m);
 	}
 </style>

@@ -42,7 +42,7 @@
 	}
 	.fact {
 		color: var(--muted);
-		font-size: 0.85em;
+		font-size: var(--fs-m);
 	}
 	.points {
 		font-variant-numeric: tabular-nums;

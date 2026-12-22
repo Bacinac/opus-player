@@ -260,7 +260,7 @@
 		text-overflow: ellipsis;
 	}
 	.note {
-		font-size: 0.82em;
+		font-size: var(--fs-s);
 		opacity: 0.7;
 		margin-left: 0.4rem;
 	}

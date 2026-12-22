@@ -218,7 +218,7 @@
 		font-weight: 600;
 	}
 	.who {
-		font-size: 0.85em;
+		font-size: var(--fs-m);
 		color: var(--muted);
 	}
 	/* Every key a medium adds to the bar — the words, the languages, where the

@@ -184,7 +184,7 @@
 		<!-- named, because the account that came through the door is not the
 		     profile the header shows: this page belongs to whoever is watching,
 		     and this one link belongs to whoever opened it -->
-		<a href="/settings/house">{t('settings.house')}</a>
+		<a class="tap" href="/settings/house">{t('settings.house')}</a>
 		<span class="whose">{watching.person}</span>
 	</section>
 {/if}

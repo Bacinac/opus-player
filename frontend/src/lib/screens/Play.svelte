@@ -992,6 +992,8 @@
 		z-index: 2;
 		width: 2.2rem;
 		height: 2.2rem;
+		min-width: var(--tap);
+		min-height: var(--tap);
 		border-radius: 50%;
 		border: none;
 		background: var(--on-picture-faint);

@@ -126,7 +126,7 @@
 	}
 	.time {
 		font-variant-numeric: tabular-nums;
-		font-size: 0.85em;
+		font-size: var(--fs-m);
 		color: var(--muted);
 		/* wide enough for the digit a film gains at ten minutes, so the bar does
 		   not step sideways once a second */
@@ -138,7 +138,7 @@
 	}
 	.ends {
 		font-variant-numeric: tabular-nums;
-		font-size: 0.85em;
+		font-size: var(--fs-m);
 		color: var(--muted);
 		white-space: nowrap;
 	}

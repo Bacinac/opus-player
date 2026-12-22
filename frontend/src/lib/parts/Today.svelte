@@ -15,7 +15,7 @@
 	import { tileOf } from '#lib/opus/index.js';
 	import PhotoViewer from '#lib/opus/PhotoViewer.svelte';
 	import PhotoToTv from '#lib/parts/PhotoToTv.svelte';
-	import type { Photo } from '#lib/keep/tvPhoto.svelte.js';
+	import { tvPhoto, type Photo } from '#lib/keep/tvPhoto.svelte.js';
 	import { askRecordings, recordingOf } from '#lib/ask/ability.js';
 	import { formatDate, formatNumber, t } from '#lib/i18n/index.js';
 	import { count } from '#lib/say/count.js';
@@ -203,6 +203,7 @@
 		hasNext={at < shown.length - 1}
 		neighbours={[shown[at - 1], shown[at + 1]].filter((p) => p !== undefined)}
 		plays={recordingOf}
+		still={tvPhoto.on !== null}
 		actions={surface.isTv ? undefined : toTv}
 		onclose={() => (at = null)}
 		onprev={() => (at = Math.max(0, (at ?? 0) - 1))}

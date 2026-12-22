@@ -130,7 +130,7 @@
 					/>
 					<Button tone="accent" type="submit" disabled={!token.trim()}>{t('history.link')}</Button>
 				</form>
-				<a class="said" href="https://listenbrainz.org/settings/" target="_blank" rel="noreferrer">
+				<a class="said tap" href="https://listenbrainz.org/settings/" target="_blank" rel="noreferrer">
 					{t('history.listenbrainz.where')}
 				</a>
 			{:else if !linked.simkl_ready}

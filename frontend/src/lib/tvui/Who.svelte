@@ -31,7 +31,7 @@
 		border-radius: 999px;
 		background: color-mix(in srgb, var(--who) 30%, transparent);
 		border: 1px solid var(--who);
-		font-size: 0.85em;
+		font-size: var(--fs-m);
 		white-space: nowrap;
 	}
 	.hit {

@@ -156,12 +156,13 @@ let recording: Promise<void> | null = null;
  *  of the place: the television app plays these in its page, not in its engine.
  *  Asked once, when photographs are first shown — a browser's decoders do not
  *  change under it the way a box's sound outputs do. */
-export function askRecordings(): void {
+export function askRecordings(): Promise<void> {
 	recording ??= (async () => {
 		const found: string[] = [];
 		for (const codec of RECORDED) if (await browserDecodes(codec, 1920, 1080)) found.push(codec);
 		recorded = found;
 	})();
+	return recording;
 }
 
 /** Where a household recording plays from on this page. Until the page has

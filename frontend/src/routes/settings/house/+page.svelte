@@ -190,7 +190,7 @@
 
 {#if me.admin}
 	<section>
-		<a href="/settings">← {t('settings.title')}</a>
+		<a class="tap" href="/settings">← {t('settings.title')}</a>
 	</section>
 
 	{#if volumes.length}

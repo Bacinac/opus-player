@@ -27,9 +27,10 @@ cp "$ROOT/android/dist/apk.json" "$OUT/api/app/apk.json"
 cp "$ROOT/android/dist/music.json" "$OUT/api/app/music.json"
 cp demo/qr.svg "$OUT/api/app/qr.svg"
 
-# a film plays the catalogue's clip; map tiles come from OpenStreetMap, as the library's own do
+# a film and a station play the catalogue's clip; map tiles come from OpenStreetMap, as the library's own do
 cat > "$OUT/_redirects" <<'REDIRECTS'
 /api/play/*  /demo/film/bbb-clip.mp4  200
+/api/radio/*  /demo/film/bbb-clip.mp4  200
 /api/tiles/*  https://tile.openstreetmap.org/:splat  302
 /*  /index.html  200
 REDIRECTS

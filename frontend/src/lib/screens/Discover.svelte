@@ -414,6 +414,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.6rem;
+		min-height: var(--tap);
 		padding: 0.5rem 0.8rem;
 		border: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
 		border-radius: var(--radius-m);
@@ -435,7 +436,7 @@
 	}
 	.names .note {
 		color: var(--muted);
-		font-size: 0.85em;
+		font-size: var(--fs-m);
 	}
 
 

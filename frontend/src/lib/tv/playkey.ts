@@ -14,6 +14,7 @@
 import { artist, record } from '#lib/ask/puton.js';
 import { cast } from '#lib/keep/cast.svelte.js';
 import { queue } from '#lib/keep/queue.svelte.js';
+import { shown } from '#lib/keep/tvPhoto.svelte.js';
 import { onBox } from '#lib/tv/bridge.js';
 
 const ORDERS: Record<string, string> = {
@@ -51,6 +52,13 @@ function putOn(): boolean {
 export function playKey(event: KeyboardEvent) {
 	const order = ORDERS[event.key];
 	if (!order) return;
+	// what a phone sent stands in front of everything: stop puts it away and a
+	// recording takes its own keys, before a shelf behind it could take play
+	if ((order === 'stop' && (shown.photo || shown.slides)) || shown.steer(order)) {
+		if (order === 'stop') shown.close();
+		event.preventDefault();
+		return;
+	}
 	if (boxIsPlaying()) return;
 	if (!queue.current) {
 		if ((order === 'play_pause' || order === 'play') && putOn()) event.preventDefault();

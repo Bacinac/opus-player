@@ -11,6 +11,9 @@ import { aboutOf } from '#lib/opus/index.js';
 import type PhotoViewer from '#lib/opus/PhotoViewer.svelte';
 import type { Box } from '#lib/keep/tvFilm.svelte.js';
 import { onBox } from '#lib/tv/bridge.js';
+import { askRecordings } from '#lib/ask/ability.js';
+import { queue } from '#lib/keep/queue.svelte.js';
+import { SKIP_S } from '#lib/tvui/keys.js';
 
 export type Photo = ComponentProps<typeof PhotoViewer>['photo'];
 
@@ -113,17 +116,47 @@ class Shown {
 	photo = $state.raw<Photo | null>(null);
 	/** the page showing photographs one after another that the house asked for */
 	slides = $state<string | null>(null);
+	/** the recording being played, which the remote's keys steer */
+	video = $state.raw<HTMLVideoElement | null>(null);
 
 	private asked = 0;
 	private left: ReturnType<typeof setTimeout> | null = null;
 
 	async open(id: string) {
 		const mine = ++this.asked;
-		const got = await request<Photo>(aboutOf(id));
+		// the viewer names the recording's address as it draws it, so the
+		// decoders are known first: a box that plays HEVC gets the file
+		// untouched instead of waiting for it to be rebuilt
+		const [got] = await Promise.all([request<Photo>(aboutOf(id)), askRecordings()]);
 		if (mine !== this.asked || !got) return;
+		if (got.kind === 'video') await this.takeSound();
+		if (mine !== this.asked) return;
 		this.slides = null;
 		this.photo = got;
 		this.hold(LEFT_MS);
+	}
+
+	/** A recording speaks, as a film does: the receiver is turned to this box
+	 *  and what was playing stops, rather than go on under its voice. */
+	private async takeSound() {
+		await request('/api/tv/video', json({}));
+		queue.clear();
+	}
+
+	/** A key of the remote or an order of another screen, taken by the recording
+	 *  shown; false when no recording is there to take it. */
+	steer(command: string, at?: number): boolean {
+		const video = this.photo?.kind === 'video' ? this.video : null;
+		if (!video) return false;
+		if (command === 'play_pause' || command === 'play' || command === 'pause') {
+			const play = command === 'play_pause' ? video.paused : command === 'play';
+			if (play) void video.play().catch(() => {});
+			else video.pause();
+		} else if (command === 'seek' && at !== undefined) video.currentTime = at;
+		else if (command === 'forward' || command === 'back')
+			video.currentTime = Math.max(0, video.currentTime + (command === 'forward' ? SKIP_S : -SKIP_S));
+		else return false;
+		return true;
 	}
 
 	play(show: Show) {

@@ -497,6 +497,7 @@
 		align-items: center;
 		gap: 0.45rem;
 		font-size: var(--fs-m);
+		min-height: var(--tap);
 	}
 	.row {
 		display: flex;

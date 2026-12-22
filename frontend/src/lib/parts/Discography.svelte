@@ -123,7 +123,7 @@
 		overflow-wrap: anywhere;
 	}
 	.tag {
-		font-size: 0.85em;
+		font-size: var(--fs-m);
 		color: var(--muted);
 	}
 	.shelf {
@@ -172,7 +172,7 @@
 		margin-bottom: 0.25rem;
 	}
 	.record .name {
-		font-size: 0.9em;
+		font-size: var(--fs-m);
 	}
 	h3 {
 		margin: 0.3rem 0 0.6rem;

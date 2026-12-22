@@ -114,7 +114,7 @@
 	}
 	.note {
 		color: var(--muted);
-		font-size: 0.8em;
+		font-size: var(--fs-s);
 	}
 	.whose {
 		display: flex;
@@ -152,6 +152,9 @@
 		min-height: 3.4rem;
 		padding: 0.6rem 1.2rem;
 		font-size: var(--fs-xl);
+	}
+	:global(html.tv) .note {
+		font-size: var(--fs-l);
 	}
 
 	/* One hand, one column: at this width two answers side by side are two

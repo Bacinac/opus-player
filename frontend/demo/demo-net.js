@@ -242,6 +242,7 @@
 		});
 		if (/^\/api\/users\/[^/]+\/pick$/.test(path)) return answer({ ok: true, profile });
 		if (/^\/api\/users\//.test(path)) return answer({ ok: true });
+		if (path === '/api/box') return answer({ ok: true });
 		const owned = h.movies.filter((m) => m.state !== 'downloading');
 		const playing = h.tracks.find((t) => t.album === 'Svjetla na rivi' && t.position === 2);
 		const listening = { kind: 'track', id: playing.id, title: playing.title, subtitle: playing.artist, image: playing.cover_url, backdrop: playing.cover_url, state: 'complete', overview: '', square: true, release_id: playing.release_id, position_s: 87, duration_s: playing.duration_s };
@@ -293,6 +294,7 @@
 		if (/^\/api\/progress\/watched\//.test(path)) return answer({ watched: [h.episodes[0].id], partly: { [h.episodes[1].id]: 0.38 } });
 		if (/^\/api\/progress\//.test(path)) return answer({ position_s: 6, watched: false });
 		if (path === '/api/progress') return answer({ ok: true });
+		if (path === '/api/music/plays') return answer({ ok: true });
 		if (path === '/api/music/favorites') return answer({ tracks: clone(h.tracks.filter((t) => t.position === 2).slice(0, 5)) });
 		if (path.startsWith('/api/music/favorites/')) return answer({ ok: true });
 		if (path === '/api/radio/stations') return answer({ stations: [{ kind: 'station', id: 1, title: 'Radio Obala', subtitle: 'Coastal sounds, all day', image: h.artists[0].image, backdrop: null, state: null, overview: '', url: 'https://example.invalid/radio', play_url: '', square: true }] });
@@ -328,6 +330,12 @@
 		if (path === '/api/photos/vault/keys') return answer({ keys: [] });
 		if (path === '/api/photos/vault/stat') return answer({ files: 0, bytes: 0 });
 		if (path.startsWith('/api/photos/vault')) return answer({ items: [], next: null });
+		if (path === '/api/photos/search') return answer({ terms: [], unread: [] });
+		if (path === '/api/photos/settlements') return answer([]);
+		if (path === '/api/photos/offer') return answer({ known: false });
+		// a picture is an address the page hands the browser, and the site holds its file
+		if (/^\/api\/photos\/(faces\/)?[^/]+\/(tile|preview|play|crop|portrait)$/.test(path) || /^\/api\/photos\/people\/\d+\/morph$/.test(path)) return realFetch(input, init);
+		if (path.startsWith('/api/photos/')) return answer({ ok: true, person: { id: h.people[0]?.id ?? 1, name: body.name ?? h.people[0]?.name ?? '' } });
 		if (path.startsWith('/api/game/')) {
 			const said = game(h, path, method, body);
 			if (said) return said;
@@ -363,13 +371,16 @@
 		if (path === '/api/cast/options') return answer({ media: [{ value: 'dac', label: 'iFi Zen DAC' }, { value: 'denon:marantz_main', label: 'Living room · Marantz' }], sources: ['MUSIC', 'SHIELD'], boxes: [{ value: '1', label: 'OPUS TV · living room' }] });
 		if (path === '/api/cast/boxes' && method === 'GET') return answer({ sources: ['MUSIC', 'SHIELD', 'GAME'], boxes: [{ id: 1, name: 'Living room', source: 'SHIELD', wired_on: 'Marantz SR6015', sink: 'Marantz SR6015' }] });
 		if (path === '/api/cast/state') return answer({ transport: 'stopped', title: '', artist: '', album: '', source: null, position: null, duration: null, index: null, volume: 42, mute: false });
-		if (path.startsWith('/api/cast/') || path === '/api/tv/state') return answer({ ok: true });
+		if (path.startsWith('/api/cast/') || path === '/api/tv/state' || path === '/api/tv/video') return answer({ ok: true });
 		if (path === '/api/storage') return answer({ volumes: [{ holds: ['movies', 'series'], path: '/media/video', total: 8000000000000, used: 4600000000000, free: 3400000000000 }, { holds: ['music', 'photos'], path: '/media/archive', total: 4000000000000, used: 1700000000000, free: 2300000000000 }] });
 		if (path === '/api/settings') {
 			if (method === 'PUT') settings = settings.map((s) => body[s.key] === undefined || s.secret ? s : { ...s, value: String(body[s.key]) });
 			return answer(clone(settings));
 		}
+		if (path === '/api/app/crash-report') return answer({ ok: true });
 		if (path === '/api/app/apk.json' || path === '/api/app/music.json') return realFetch(path, { cache: 'no-store' });
+		// the apps are files of the site, a map tile and a station are sent on by it
+		if (path.startsWith('/api/app/') || path.startsWith('/api/tiles/') || path === '/api/radio/stream') return realFetch(input, init);
 		if (path === '/api/history' && method === 'GET') {
 			const service = (name) => ({ service: name, account: name === 'listenbrainz' ? 'nora-kovac' : null, waiting: 0, unknown: 0, problem: '' });
 			return answer({ simkl_ready: true, services: [service('listenbrainz'), service('simkl')] });
@@ -387,8 +398,10 @@
 		}
 		// a song plays the same clip, and its score has no words
 		if (/^\/api\/play\/track\/\d+\/lyrics$/.test(path)) return answer({ source: '', instrumental: true, lines: [], plain: '' });
+		if (/^\/api\/play\/release\/\d+\/lyrics$/.test(path)) return answer({ words: [], unknown: [] });
 		// the road a demo has is the visitor's own to Cloudflare, which nothing here can measure honestly
 		if (path === '/api/play/reach') return new Response(null, { status: 204 });
+		if (path.startsWith('/api/play/')) return realFetch(input, init);
 		return answer({ detail: `Demo fixture is missing ${method} ${path}` }, 404);
 	}
 	window.fetch = async function (input, init) {

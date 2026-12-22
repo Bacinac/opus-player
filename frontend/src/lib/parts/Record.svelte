@@ -263,6 +263,7 @@
 		font: inherit;
 		text-align: left;
 		padding: 0.55rem 0.7rem;
+		min-height: var(--tap);
 		border-radius: 8px;
 		cursor: pointer;
 	}
@@ -280,7 +281,7 @@
 	.len {
 		color: var(--muted);
 		font-variant-numeric: tabular-nums;
-		font-size: 0.9em;
+		font-size: var(--fs-m);
 	}
 	.songs .play.on .num {
 		color: inherit;
@@ -295,6 +296,8 @@
 		place-items: center;
 		width: 2.25rem;
 		height: 2.25rem;
+		min-width: var(--tap);
+		min-height: var(--tap);
 		border: none;
 		border-radius: 8px;
 		background: transparent;

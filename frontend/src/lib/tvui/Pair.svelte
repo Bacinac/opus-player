@@ -120,7 +120,7 @@
 		align-items: center;
 		padding: 0.4rem 0.7rem;
 		background: color-mix(in srgb, var(--bg) 80%, transparent);
-		font-size: 0.9em;
+		font-size: var(--fs-m);
 		text-align: left;
 	}
 	.said {

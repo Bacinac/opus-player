@@ -337,6 +337,7 @@ class CastState {
 			shown.close();
 			return;
 		}
+		if (shown.steer(command, at)) return;
 		// a film on the screen is what an order is about while it is there
 		const on = film.current;
 		if (on) {

@@ -55,7 +55,7 @@
 		margin: 1.1rem 0 0.7rem;
 	}
 	.tag {
-		font-size: 0.85em;
+		font-size: var(--fs-m);
 		color: var(--muted);
 	}
 	.season-head {

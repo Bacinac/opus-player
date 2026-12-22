@@ -30,6 +30,7 @@
 		photo={shown.photo}
 		placeholder={placeholderOf(shown.photo.hash)}
 		plays={recordingOf}
+		bind:video={shown.video}
 		onclose={() => shown.close()}
 	/>
 {:else if shown.slides}

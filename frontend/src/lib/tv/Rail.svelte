@@ -222,6 +222,7 @@
 	/* a page of the section: the section's own word, a step in and a size down */
 	a.page {
 		height: var(--menu-sub-row, 1.9rem);
+		min-height: var(--tap);
 		padding-left: calc(var(--tenfoot-pad, 3rem) + 1rem);
 		text-transform: none;
 		letter-spacing: 0;

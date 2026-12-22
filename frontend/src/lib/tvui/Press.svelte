@@ -60,6 +60,7 @@
 		border: 1px solid var(--border);
 		border-radius: var(--radius-s, 8px);
 		padding: 0.5rem 1.4rem;
+		min-height: var(--tap);
 		cursor: pointer;
 	}
 	.press:disabled {
@@ -137,8 +138,8 @@
 	.bare {
 		border: none;
 		border-radius: var(--radius-pill);
-		padding: 0.1rem 0.4rem;
-		margin: -0.1rem -0.4rem;
+		padding: 0 0.4rem;
+		margin: 0 -0.4rem;
 	}
 	/* a ring around a word inside running text underlines nothing — the wash
 	   is the one sanctioned alternative, and this is its one home */
@@ -153,6 +154,7 @@
 		justify-content: center;
 		border: none;
 		padding: 0.4rem 0.6rem;
+		min-width: var(--tap);
 		color: inherit;
 		line-height: 1;
 		white-space: nowrap;
