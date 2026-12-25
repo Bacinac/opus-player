@@ -7,12 +7,13 @@ import androidx.core.content.edit
  *  the OPUS Home row. */
 internal object HomeOrder {
     const val CAMERAS = "opus:cameras"
+    const val XPLORE = "hr.a1.android.tv.xploretv"
 
     /** The deliberate launcher grid, visible to its contract test. */
     val PRIMARY = listOf(
         "biz.boskovic.opus.player",
         "com.uniqcast.uniqtv.eronet",
-        "hr.a1.android.tv.xploretv",
+        XPLORE,
         "com.netflix.ninja",
         "com.google.android.youtube.tv",
         "com.aspiro.tidal",
