@@ -21,7 +21,7 @@
 			stations = got?.stations ?? [];
 			const id = page.url.searchParams.get('station');
 			if (surface.isTv && id && window.opusTv) {
-				const url = new URL(page.url);
+				const url = new URL(page.url.href);
 				url.searchParams.delete('station');
 				replaceState(url, page.state);
 				const station = stations.find((item) => String(item.id) === id);
