@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.view.KeyEvent
+import androidx.core.content.edit
 import org.json.JSONObject
 
 internal data class RemoteButton(val id: String, val label: String)
@@ -71,7 +72,7 @@ internal class RemoteStore(context: Context) {
         }
     }
 
-    private fun persist() = prefs.edit().putString("buttons", data.toString()).apply()
+    private fun persist() = prefs.edit { putString("buttons", data.toString()) }
 
     fun all() = data.keys().asSequence().map { RemoteButton(it, data.getJSONObject(it).getString("label")) }.toList()
 
