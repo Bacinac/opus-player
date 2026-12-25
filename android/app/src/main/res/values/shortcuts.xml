@@ -1,3 +1,23 @@
 <resources>
-    <string name="tcl_shortcuts">OPUS · Tipke daljinskog upravljača TCL</string>
+    <string name="remote_service">OPUS · Daljinski upravljač</string>
+    <string name="remote_control">Daljinski upravljač</string>
+    <string name="remote_add">Dodajte tipku</string>
+    <string name="remote_learn">Pritisnite tipku</string>
+    <string name="remote_enable">Pristupačnost</string>
+    <string name="remote_tap">Kratki pritisak</string>
+    <string name="remote_hold">Dugi pritisak</string>
+    <string name="remote_double">Dvostruki pritisak</string>
+    <string name="remote_save">Spremite</string>
+    <string name="remote_remove">Uklonite</string>
+    <string name="remote_apps">Aplikacije</string>
+    <string name="remote_movies">Filmovi</string>
+    <string name="remote_series">Serije</string>
+    <string name="remote_music">Glazba</string>
+    <string name="remote_photos">Fotografije</string>
+    <string name="remote_radio">Radio</string>
+    <string name="remote_station">Radiopostaja</string>
+    <string name="remote_camera">Kamera</string>
+    <string name="remote_sensors">DIDA · Senzori</string>
+    <string name="remote_failed">Prečac nije dostupan</string>
+    <string name="remote_timeout">Tipka nije prepoznata</string>
 </resources>

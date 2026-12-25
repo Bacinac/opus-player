@@ -189,6 +189,12 @@
 	</section>
 {/if}
 
+{#if surface.isTv && onBox((box) => typeof box.remoteControl === 'function')}
+	<section>
+		<Button onclick={() => onBox((box) => box.remoteControl?.())}>{t('settings.remoteControl')}</Button>
+	</section>
+{/if}
+
 {#if installed}
 	<section>
 		<Heading label={t('settings.installed')} />

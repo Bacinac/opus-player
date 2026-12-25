@@ -19,7 +19,11 @@ internal class HomeApps(private val packages: PackageManager) {
         entries(Intent.CATEGORY_LEANBACK_LAUNCHER, packageName).firstOrNull()
             ?: entries(Intent.CATEGORY_LAUNCHER, packageName).firstOrNull()
 
-    private fun entries(category: String, packageName: String): List<App> {
+    fun installed(): List<App> =
+        (entries(Intent.CATEGORY_LEANBACK_LAUNCHER, null) + entries(Intent.CATEGORY_LAUNCHER, null))
+            .distinctBy { it.component.packageName }.sortedBy { it.label.lowercase() }
+
+    private fun entries(category: String, packageName: String?): List<App> {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(category).setPackage(packageName)
         return query(intent).map { it.app() }
     }

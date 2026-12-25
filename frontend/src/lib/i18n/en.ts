@@ -359,6 +359,8 @@ export const en = {
 	'settings.appQr': 'Code for downloading the app',
 	'settings.appGet': 'Download the app',
 	'settings.appVersion': 'Version {version} \u00b7 {size}',
+	'settings.remoteControl': 'Remote Control',
+	'radio.unavailable': 'Radio station unavailable',
 	'settings.installed': 'The app on this device',
 	'settings.installedCurrent': 'Version {version} \u00b7 up to date',
 	'settings.installedNewer': 'Version {version} \u00b7 {offered} available',

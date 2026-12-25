@@ -359,6 +359,8 @@ export const hr = {
 	'settings.appQr': 'Kôd za preuzimanje aplikacije',
 	'settings.appGet': 'Preuzmi aplikaciju',
 	'settings.appVersion': 'Izdanje {version} · {size}',
+	'settings.remoteControl': 'Daljinski upravljač',
+	'radio.unavailable': 'Radiopostaja nije dostupna',
 	'settings.installed': 'Aplikacija na ovom uređaju',
 	'settings.installedCurrent': 'Izdanje {version} · najnovije',
 	'settings.installedNewer': 'Izdanje {version} · dostupno {offered}',

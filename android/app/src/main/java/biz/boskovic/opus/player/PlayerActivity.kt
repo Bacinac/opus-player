@@ -309,6 +309,16 @@ class PlayerActivity : ComponentActivity() {
     /** A failed navigation reports FINISHED as well, with the URL that failed;
      *  this is what tells the two apart. */
     private var failed = false
+
+    private fun remoteUrl(intent: Intent): String? {
+        val route = intent.getStringExtra("remote") ?: return null
+        return when (route) {
+            "movies", "series", "photos", "music", "radio" -> Opus.url("/$route")
+            else -> route.takeIf { it.startsWith("station:") }?.substringAfter(':')?.toLongOrNull()
+                ?.let { Opus.url("/radio?station=$it") }
+        }
+    }
+
     private var retryUrl = Opus.url("/")
     private val retry = Runnable {
         if (bridged) {
@@ -461,6 +471,7 @@ class PlayerActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         configureHome(intent)
+        if (savedInstanceState == null) remoteUrl(intent)?.let { retryUrl = it }
 
         // DevTools may be useful over adb while developing a television UI,
         // but a release WebView can hold a household session and must not
@@ -561,6 +572,11 @@ class PlayerActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         configureHome(intent)
+        remoteUrl(intent)?.let {
+            retryUrl = it
+            web.removeCallbacks(retry)
+            web.post(retry)
+        }
         take(intent)
     }
 

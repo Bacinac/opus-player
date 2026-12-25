@@ -21,6 +21,12 @@ import biz.boskovic.opus.core.Opus
  * machine credential stay on the servers, while the shared Player cookie keeps
  * this surface within the paired box session. */
 class CameraActivity : ComponentActivity() {
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        recreate()
+    }
+
     private var web: WebView? = null
     private val keys = Handler(Looper.getMainLooper())
     private var centerDown = false
@@ -55,7 +61,7 @@ class CameraActivity : ComponentActivity() {
                     return true
                 }
             }
-            loadDataWithBaseURL(Opus.url("/"), CameraWall.page(this@CameraActivity), "text/html", "utf-8", null)
+            loadDataWithBaseURL(Opus.url("/"), CameraWall.page(this@CameraActivity, camera = intent.getStringExtra("camera")), "text/html", "utf-8", null)
         }
         setContentView(web, ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,

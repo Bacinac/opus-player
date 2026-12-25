@@ -7,7 +7,8 @@ import org.json.JSONObject
  * with the remote from Home, and drawn still as the screensaver, where nothing
  * holds focus and no key reaches it. */
 object CameraWall {
-    fun page(context: Context, still: Boolean = false): String {
+    fun page(context: Context, still: Boolean = false, camera: String? = null): String {
+        val selected = JSONObject.quote(camera.orEmpty()).replace("<", "\\u003c")
         val empty = JSONObject.quote(context.getString(R.string.cameras_empty))
         val unavailable = JSONObject.quote(context.getString(R.string.cameras_unavailable))
         val moveBefore = htmlLabel(context.getString(R.string.cameras_move_before))
@@ -188,7 +189,7 @@ object CameraWall {
               window.pressFocused=()=>{if(!menu.hidden){document.activeElement.click();return true}if(soloIndex>=0)return exitSolo();const index=cards().indexOf(document.activeElement);if(index<0)return false;enterSolo(index);return true};
               window.moveFocus=moveFocus;
               window.leaveCameraView=()=>closeMenu()||exitSolo();
-              function load(){fetch('/api/launcher/cameras',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error(r.status);return r.json()}).then(data=>show(data.cameras||[])).catch(()=>{message.textContent=$unavailable;setTimeout(load,30000)})}
+              function load(){fetch('/api/launcher/cameras',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error(r.status);return r.json()}).then(data=>{show(data.cameras||[]);const id=$selected;if(id){const index=cameras.findIndex(c=>String(c.id)===id);if(index>=0)enterSolo(index);else throw Error("Camera unavailable")}}).catch(()=>{message.textContent=$unavailable;setTimeout(load,30000)})}
               load();
             </script></body></html>
         """.trimIndent()

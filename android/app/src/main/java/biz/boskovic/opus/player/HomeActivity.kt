@@ -42,7 +42,7 @@ import org.json.JSONObject
  *
  * Apps, clock and date remain useful without a server. Household facts are a
  * small optional enhancement fetched through Player's existing box session. */
-class HomeActivity : ComponentActivity() {
+open class HomeActivity : ComponentActivity() {
 
     private val apps by lazy { HomeApps(packageManager) }
     private val clock = Handler(Looper.getMainLooper())
@@ -266,6 +266,9 @@ class HomeActivity : ComponentActivity() {
         val isCameraShortcut = key == HomeOrder.CAMERAS
         val at = order.indexOf(key)
         val actions = buildList {
+            if (key == this@HomeActivity.packageName) add(AppAction(getString(R.string.remote_control)) {
+                open(Intent(this@HomeActivity, RemoteSettingsActivity::class.java))
+            })
             if (at > 0) add(AppAction(getString(R.string.home_move_before)) { move(key, -1) })
             if (at in 0 until order.lastIndex) add(AppAction(getString(R.string.home_move_after)) { move(key, 1) })
             if (!isCameraShortcut) {

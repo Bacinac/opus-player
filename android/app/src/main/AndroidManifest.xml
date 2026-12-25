@@ -96,11 +96,14 @@
             android:exported="false"
             android:launchMode="singleTask" />
 
+        <activity android:name=".RemoteSettingsActivity" android:exported="false" android:process=":remote" />
+        <activity android:name=".RemotePickerActivity" android:exported="false" />
+        <activity android:name=".RemoteHomeActivity" android:exported="false" android:launchMode="singleTask" />
+
         <service
             android:name=".TclShortcuts"
-            android:enabled="false"
             android:exported="true"
-            android:label="@string/tcl_shortcuts"
+            android:label="@string/remote_service"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:process=":remote">
             <intent-filter>

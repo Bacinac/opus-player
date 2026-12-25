@@ -79,6 +79,12 @@ class OpusTv(private val host: PlayerActivity, private val engine: Engine) {
     }
 
     @JavascriptInterface
+    fun remoteControl(key: String) {
+        admit(key)
+        host.runOnUiThread { host.startActivity(android.content.Intent(host, RemoteSettingsActivity::class.java)) }
+    }
+
+    @JavascriptInterface
     fun versionName(key: String): String {
         admit(key)
         return Opus.versionName(host)

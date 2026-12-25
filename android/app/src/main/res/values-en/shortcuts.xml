@@ -1,3 +1,23 @@
 <resources>
-    <string name="tcl_shortcuts">OPUS · TCL remote buttons</string>
+    <string name="remote_service">OPUS · Remote Control</string>
+    <string name="remote_control">Remote Control</string>
+    <string name="remote_add">Add button</string>
+    <string name="remote_learn">Press a button</string>
+    <string name="remote_enable">Accessibility</string>
+    <string name="remote_tap">Single press</string>
+    <string name="remote_hold">Long press</string>
+    <string name="remote_double">Double press</string>
+    <string name="remote_save">Save</string>
+    <string name="remote_remove">Remove</string>
+    <string name="remote_apps">Apps</string>
+    <string name="remote_movies">Movies</string>
+    <string name="remote_series">Series</string>
+    <string name="remote_music">Music</string>
+    <string name="remote_photos">Photos</string>
+    <string name="remote_radio">Radio</string>
+    <string name="remote_station">Radio station</string>
+    <string name="remote_camera">Camera</string>
+    <string name="remote_sensors">DIDA · Sensors</string>
+    <string name="remote_failed">Shortcut unavailable</string>
+    <string name="remote_timeout">No button detected</string>
 </resources>
