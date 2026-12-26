@@ -9,6 +9,7 @@
 	import { MODULE, MODULES } from '#lib/ask/modules.js';
 	import { captions } from '#lib/keep/captions.svelte.js';
 	import { surface } from '#lib/keep/surface.svelte.js';
+	import { available as televisionAvailable, configured as tvConfigured, television } from '#lib/tv/television.js';
 	// `nav` here is already the list of sections, so the store comes in under
 	// what it answers: where you are and where the ring was.
 	import { nav as where } from '#lib/tvui/nav.svelte.js';
@@ -183,11 +184,16 @@
 							page.url.pathname === `/${section}` && page.url.searchParams.get('find') === find
 					};
 				});
+	$effect(() => {
+		if (surface.isTv && me.open && watching.profile && televisionAvailable()) television();
+	});
+
 	const nav = $derived([
 		...(surface.isTv ? [] : [{ href: '/', label: t('nav.home'), icon: icons.home }]),
 		{ href: '/movies', label: t('nav.movies'), icon: icons.movies, children: pagesOf('movies') },
 		{ href: '/series', label: t('nav.series'), icon: icons.series, children: pagesOf('series') },
 		{ href: '/music', label: t('nav.music'), icon: icons.music, children: pagesOf('music') },
+		...(surface.isTv && $tvConfigured ? [{ href: '/tv', label: t('television.title') }] : []),
 		...(surface.isTv ? [{ href: '/radio', label: t('find.radio') }] : []),
 		...(!watching.album
 			? []

@@ -35,6 +35,7 @@ declare global {
 			/** that build as people read it, v1.0.61. Older wrappers do not have it. */
 			versionName?(): string;
 			remoteControl?(): void;
+			television?(request: string): string;
 			/** fetch and install the newest build from the shelf now. Older
 			    wrappers do not have it. */
 			update?(): void;

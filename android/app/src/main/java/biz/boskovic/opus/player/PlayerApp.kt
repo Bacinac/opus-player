@@ -15,9 +15,15 @@ class PlayerApp : Application() {
         OpusHttp.client(Opus.userAgent(this)) { cookie()?.let { "Cookie" to it } }
     }
 
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        // The operator must never see the household's cookies or the OPUS bridge.
+        if (getProcessName() == "$packageName:xplore") android.webkit.WebView.setDataDirectorySuffix("xplore")
+    }
+
     override fun onCreate() {
         super.onCreate()
-        CrashReporter.install(this)
+        if (getProcessName() != "$packageName:xplore") CrashReporter.install(this)
     }
 
     companion object {

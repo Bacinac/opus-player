@@ -97,6 +97,12 @@
             android:launchMode="singleTask" />
 
         <activity android:name=".RemoteSettingsActivity" android:exported="false" android:process=":remote" />
+        <activity
+            android:name=".television.XploreActivity"
+            android:exported="false"
+            android:process=":xplore"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".television.StreamActivity" android:exported="false" />
         <activity android:name=".RemotePickerActivity" android:exported="false" />
         <activity android:name=".RemoteHomeActivity" android:exported="false" android:launchMode="singleTask" />
 

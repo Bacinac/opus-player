@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="tv_playback_error">This programme cannot be played.</string>
+    <string name="tv_operator_error">A1 Xplore TV could not be opened.</string>
     <string name="failure_retrying">Trying again…</string>
     <string name="link_unavailable">This link cannot be opened on this device.</string>
     <string name="given_channel">Sending photographs</string>

@@ -26,6 +26,7 @@ class Rung {
 	 *  Settings likewise. */
 	went(from: ReadonlyURL, to: ReadonlyURL) {
 		if (here(from) === here(to) || !opened(to)) return;
+		if (from.pathname === '/settings/tv' && to.pathname === SETTINGS) return;
 		if (!this.#askedFrom.has(here(to))) this.#askedFrom.set(here(to), here(from));
 	}
 

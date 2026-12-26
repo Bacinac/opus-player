@@ -43,6 +43,17 @@ const captions = (list) => () =>
 	quotedIn(ROOT, 'frontend/src/lib/keep/captions.svelte.ts', new RegExp(`${list}: \\w+\\[\\] = \\[([^\\]]*)\\]`));
 
 const families = {
+	television: {
+		where: 'Section, Source.status and Issue in tv/television.ts',
+		members: () => {
+			const source = 'frontend/src/lib/tv/television.ts';
+			return [
+				...quotedIn(ROOT, source, /type Section = ([^;]+);/),
+				...quotedIn(ROOT, source, /status: ([^;]+);/),
+				...quotedIn(ROOT, source, /type Issue = '' \| ([^;]+);/).map((key) => key === 'guide' ? 'guideError' : key)
+			];
+		}
+	},
 	surface: {
 		where: 'SURFACES in keep/surface.svelte.ts',
 		members: () => quotedIn(ROOT, 'frontend/src/lib/keep/surface.svelte.ts', /SURFACES: Surface\[\] = \[([^\]]*)\]/)

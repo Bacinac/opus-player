@@ -44,6 +44,25 @@ describe('back on a television', () => {
 		expect(rung.leaving).toBe(false);
 	});
 
+	test('leaves TV sources via settings without bouncing into sources again', () => {
+		const settings = url('/settings');
+		const sources = url('/settings/tv');
+		rung.went(settings, sources);
+		rung.climb(sources);
+		expect(goto).toHaveBeenLastCalledWith('/settings', { replace: true });
+		rung.went(sources, settings);
+		expect(rung.asked(settings)).toBe(false);
+		rung.climb(settings);
+		expect(goto).toHaveBeenLastCalledWith('/', { replace: true });
+
+		rung.went(url('/series'), settings);
+		rung.went(settings, sources);
+		rung.climb(sources);
+		rung.went(sources, settings);
+		rung.climb(settings);
+		expect(goto).toHaveBeenLastCalledWith('/series', { replace: true });
+	});
+
 	test('from settings nobody remembers opening is the home screen', () => {
 		draw('<main><button id="b" data-box="200 100 100 40"></button></main>');
 		expect(rung.climb(url('/settings'))).toBe(true);

@@ -98,6 +98,23 @@
 				walkTo(event, item.href);
 			}}
 			onclick={(event) => {
+				if (item.href === '/tv') {
+					event.preventDefault();
+					// Walking the menu only previews TV. OK opens its primary action.
+					void goto('/tv', { replace: true, reset: false }).then(() => {
+						const primary = document.querySelector<HTMLButtonElement>('[data-tv-open]');
+						if (primary) {
+							primary.focus();
+							primary.click();
+						} else {
+							const target = document.querySelector<HTMLElement>('.television [data-channel]') ??
+								document.querySelector<HTMLElement>('.television button:not(:disabled)');
+							if (target) target.focus();
+							else enter();
+						}
+					});
+					return;
+				}
 				if (surface.isTv && PAGES[shelfOf(item.href)]) {
 					event.preventDefault();
 					opened = opened === item.href ? '' : item.href;

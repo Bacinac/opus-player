@@ -28,6 +28,7 @@
 	import Wants from '#lib/parts/Wants.svelte';
 	import Cars from '#lib/parts/Cars.svelte';
 	import History from '#lib/parts/History.svelte';
+	import { available as televisionAvailable } from '#lib/tv/television.js';
 	import { onBox } from '#lib/tv/bridge.js';
 
 	// What is on the shelf to install, or nothing when no app has been built for
@@ -186,6 +187,12 @@
 		     and this one link belongs to whoever opened it -->
 		<a class="tap" href="/settings/house">{t('settings.house')}</a>
 		<span class="whose">{watching.person}</span>
+	</section>
+{/if}
+
+{#if surface.isTv && televisionAvailable()}
+	<section>
+		<Button onclick={() => goto('/settings/tv')}>{t('television.title')}</Button>
 	</section>
 {/if}
 

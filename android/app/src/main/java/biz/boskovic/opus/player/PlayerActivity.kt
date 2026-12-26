@@ -1,6 +1,7 @@
 package biz.boskovic.opus.player
 
 import android.Manifest
+import biz.boskovic.opus.player.television.Television
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.app.UiModeManager
@@ -98,6 +99,13 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var web: WebView
 
     private lateinit var engine: Engine
+    private val operator = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        television.webResult(it.resultCode)
+    }
+    internal val television: Television by lazy {
+        Television(this) { operator.launch(it) }
+    }
+
     private var quiet = false
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
@@ -722,6 +730,7 @@ class PlayerActivity : ComponentActivity() {
         fileChoice.cancel()
         cancelFile()
         exportWorker.shutdown()
+        television.close()
         network.unregisterNetworkCallback(onNetwork)
         web.removeCallbacks(retry)
         hearing.release()
