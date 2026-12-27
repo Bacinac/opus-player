@@ -10,10 +10,11 @@
 	import Press from '#lib/tvui/Press.svelte';
 	import Choose from '#lib/tvui/Choose.svelte';
 	import Ledger from '#lib/tvui/Ledger.svelte';
+	import Xplore from '#lib/tv/Xplore.svelte';
 	import { fill } from '#lib/tvui/fill.js';
 	import {
 		available, television, inSection, sections, sorted,
-		type Channel, type Programme, type Section, type TvState
+		type Channel, type Command, type Programme, type Section, type TvState
 	} from '#lib/tv/television.js';
 
 	let snapshot = $state<TvState>();
@@ -57,7 +58,7 @@
 		channels = [];
 		issue = '';
 		if (!id || id === 'a1') {
-			if (explicit && id) {
+			if (explicit && id && !snapshot?.xplore) {
 				void tick().then(() => document.querySelector<HTMLElement>('[data-tv-open]')?.focus());
 				void play();
 			}
@@ -65,18 +66,21 @@
 		else read(television({ action: 'load', id }));
 	}
 
-	async function play(channel?: Channel, start?: number) {
-		if (!alive || opening || snapshot?.loading) return;
+	function play(channel?: Channel, start?: number) {
+		if (channel) return startVideo({ action: 'play', id: selection, revision, index: channel.index, start });
+		if (selection === 'a1') return startVideo({ action: 'a1' });
+	}
+
+	async function startVideo(command: Command) {
+		if (!alive || opening || snapshot?.loading || !selection) return;
 		const id = selection;
-		if (!id || (id !== 'a1' && !channel)) return;
-		const version = revision;
 		opening = true;
 		issue = '';
 		try {
 			await request('/api/tv/video', json({}), { failed: (detail: string) => (issue = detail) });
 			if (!alive || id !== selection || issue) return;
 			queue.clear();
-			read(channel ? television({ action: 'play', id, revision: version, index: channel.index, start }) : television({ action: 'a1' }));
+			read(television(command));
 		} finally {
 			opening = false;
 		}
@@ -168,12 +172,15 @@
 
 		{#if issue}
 			<p role="alert">{issue}</p>
-		{:else if snapshot.error && (selection !== 'a1' || snapshot.error === 'failed')}
+		{:else if snapshot.error && (selection !== 'a1' || snapshot.xplore || snapshot.error === 'failed')}
 			<p role="alert">{t(snapshot.error === 'guide' ? 'television.guideError' : `television.${snapshot.error}`)}</p>
 		{/if}
 
 		{#if snapshot.loading}
 			<p role="status">{t('television.loading')}</p>
+		{:else if selection === 'a1' && snapshot.xplore}
+			<Xplore stars={snapshot.a1Stars ?? []} {opening} launch={startVideo}
+				toggle={(asset) => read(television({ action: 'a1Star', type: 'CHANNEL', asset }))} />
 		{:else if selection === 'a1'}
 			<Press data-tv-open tone="go" onclick={() => play()}>
 				{t(source?.status === 'connected' ? 'television.open' : 'television.login')} · A1 Xplore TV

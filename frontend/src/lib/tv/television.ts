@@ -26,6 +26,8 @@ export type Programme = { name: string; start: number; end: number; replay: bool
 type Issue = '' | 'playlist' | 'guide' | 'noGuide' | 'invalid' | 'failed' | 'unavailable';
 export type TvState = {
 	sources: Source[];
+	xplore?: boolean;
+	a1Stars?: number[];
 	defaultId: string;
 	current: string;
 	loading: boolean;
@@ -36,6 +38,9 @@ export type TvState = {
 };
 export type Command =
 	| { action: 'state' | 'a1' }
+	| { action: 'a1Section'; section: 'vod' | 'recordings' }
+	| { action: 'a1Star'; type: 'CHANNEL'; asset: number }
+	| { action: 'a1Play'; type: 'CHANNEL' | 'EVENT'; asset: number }
 	| { action: 'add'; name: string; url: string; guide: string }
 	| { action: 'default' | 'disconnect' | 'load'; id: string }
 	| { action: 'list'; id: string; revision: number }

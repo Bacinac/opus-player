@@ -1,8 +1,11 @@
 package biz.boskovic.opus.player.television
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.util.AtomicFile
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import biz.boskovic.opus.player.R
 import java.io.File
 import java.io.IOException
 import java.time.Instant
@@ -59,6 +62,19 @@ internal class Television(private val host: ComponentActivity, private val open:
     private fun launch(intent: Intent) {
         host.runOnUiThread {
             if (!host.isFinishing && !host.isDestroyed) open(intent)
+        }
+    }
+
+    private fun watch(target: Xplore) {
+        host.runOnUiThread {
+            if (host.isFinishing || host.isDestroyed) return@runOnUiThread
+            try {
+                host.startActivity(target.intent())
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(host, R.string.tv_xplore_missing, Toast.LENGTH_LONG).show()
+            } catch (_: SecurityException) {
+                Toast.makeText(host, R.string.tv_operator_error, Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -162,7 +178,10 @@ internal class Television(private val host: ComponentActivity, private val open:
                 .put("status", source.optString("status", "login"))
                 .put("guide", source.optString("guide").isNotBlank()))
         }
-        return JSONObject().put("sources", items).put("defaultId", state.optString("default"))
+        val stars = sources.optJSONObject(A1)?.optJSONObject("stars")
+        val favorites = JSONArray()
+        stars?.keys()?.forEach { favorites.put(it.toLong()) }
+        return JSONObject().put("xplore", true).put("a1Stars", favorites).put("sources", items).put("defaultId", state.optString("default"))
             .put("current", current).put("revision", revision).put("loading", loading).put("error", error)
     }
 
@@ -196,6 +215,13 @@ internal class Television(private val host: ComponentActivity, private val open:
         return result
     }
 
+    private fun toggle(config: JSONObject, key: String) {
+        val stars = config.optJSONObject("stars") ?: JSONObject()
+        if (stars.has(key)) stars.remove(key) else stars.put(key, true)
+        config.put("stars", stars)
+        save()
+    }
+
     private fun dispatch(request: JSONObject): JSONObject {
         val action = request.getString("action")
         if (action == "state" || loading) return summary()
@@ -217,8 +243,28 @@ internal class Television(private val host: ComponentActivity, private val open:
                 if (!sources.has(A1)) {
                     sources.put(A1, JSONObject().put("name", "A1 Xplore TV").put("status", "login"))
                     save()
+                } else {
+                    launch(Intent(host, XploreActivity::class.java))
                 }
-                launch(Intent(host, XploreActivity::class.java))
+            }
+            "a1Section" -> {
+                require(sources.has(A1))
+                val section = request.getString("section")
+                require(section == "vod" || section == "recordings")
+                launch(Intent(host, XploreActivity::class.java).putExtra(Xplore.SECTION, section))
+            }
+            "a1Star", "a1Play" -> {
+                val config = sources.getJSONObject(A1)
+                val asset = request.get("asset")
+                require(asset is Int || asset is Long)
+                val target = Xplore(Asset.valueOf(request.getString("type")), request.getLong("asset"))
+                require(target.type != Asset.VOD_ASSET)
+                if (action == "a1Star") {
+                    require(target.type == Asset.CHANNEL)
+                    toggle(config, target.id.toString())
+                } else {
+                    watch(target)
+                }
             }
             "default" -> {
                 require(sources.has(id))
@@ -242,12 +288,7 @@ internal class Television(private val host: ComponentActivity, private val open:
                 if (action == "list") return summary().put("channels", list(config))
                 val channel = channels[request.getInt("index")]
                 when (action) {
-                    "star" -> {
-                        val stars = config.optJSONObject("stars") ?: JSONObject()
-                        if (stars.has(channel.key)) stars.remove(channel.key) else stars.put(channel.key, true)
-                        config.put("stars", stars)
-                        save()
-                    }
+                    "star" -> toggle(config, channel.key)
                     "schedule" -> return summary().put("schedule", schedule(channel))
                     "play" -> {
                         val url = if (request.has("start")) {

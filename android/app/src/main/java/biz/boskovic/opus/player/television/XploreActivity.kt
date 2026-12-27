@@ -1,7 +1,9 @@
 package biz.boskovic.opus.player.television
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.graphics.Color
+import android.os.SystemClock
 import android.os.Bundle
 import android.util.Log
 import android.view.KeyEvent
@@ -36,6 +38,10 @@ class XploreActivity : ComponentActivity() {
     private var completion: WebChromeClient.CustomViewCallback? = null
     private var last: Sample? = null
     private var active = false
+    private val section by lazy { intent.getStringExtra(Xplore.SECTION) }
+    private var selectedAt: Long? = null
+    private var afterLogin = false
+    private val arrows by lazy { assets.open("xplore-focus.js").bufferedReader().use { it.readText() } }
     private var clearing = false
     private var rendererGone = false
     private val metrics by lazy { assets.open("quality.js").bufferedReader().use { it.readText() } }
@@ -116,6 +122,34 @@ class XploreActivity : ComponentActivity() {
             return blocked
         }
 
+        override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+            if (section == null || !Site.allowed(url)) return
+            if (Site.login(url)) {
+                afterLogin = true
+                return
+            }
+            if (afterLogin) {
+                afterLogin = false
+                val destination = Xplore.address(section)
+                if (url != destination) {
+                    view.post { if (!rendererGone && !isFinishing && view.url == url) view.loadUrl(destination) }
+                }
+                return
+            }
+            val chosen = selectedAt ?: return
+            if (isReload || section != "vod" || SystemClock.elapsedRealtime() - chosen > 4000) return
+            val movie = Xplore.film(url) ?: return
+            selectedAt = null
+            try {
+                startActivity(movie.intent())
+                if (view.canGoBack()) view.goBack()
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(this@XploreActivity, R.string.tv_xplore_missing, Toast.LENGTH_LONG).show()
+            } catch (_: SecurityException) {
+                Toast.makeText(this@XploreActivity, R.string.tv_operator_error, Toast.LENGTH_LONG).show()
+            }
+        }
+
         override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
             last = null
             if (Site.login(url)) setResult(SIGN_IN)
@@ -165,6 +199,19 @@ class XploreActivity : ComponentActivity() {
                         KeyEvent(event.downTime, event.eventTime, event.action, KeyEvent.KEYCODE_TAB, event.repeatCount, modifier),
                     )
                 }
+                if (section != null && !rendererGone && fullscreen == null && Site.allowed(url) && !Site.login(url)) {
+                    when (event.keyCode) {
+                        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
+                            selectedAt = SystemClock.elapsedRealtime()
+                        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+                        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                            if (event.action == KeyEvent.ACTION_DOWN) {
+                                evaluateJavascript("($arrows)(${event.keyCode})", null)
+                            }
+                            return true
+                        }
+                    }
+                }
                 return super.dispatchKeyEvent(event)
             }
         }
@@ -203,7 +250,7 @@ class XploreActivity : ComponentActivity() {
                 CookieManager.getInstance().removeAllCookies { cleared() }
             }
         } else {
-            web.loadUrl(Site.HOME)
+            web.loadUrl(Xplore.address(section))
         }
     }
 

@@ -6,7 +6,7 @@ from opus_core import plugins, revision
 
 from opus.api.routers import (activity, app, cast, explore, favorites, game, history, home,
                               launcher, listening, photos, pictures, play, progress, radio,
-                              system, users)
+                              system, television, users)
 from opus.plugins import PLUGINS
 
 router = APIRouter(prefix="/api")
@@ -18,6 +18,7 @@ router.include_router(home.router)
 router.include_router(launcher.router)
 router.include_router(play.router)
 router.include_router(cast.router)
+router.include_router(television.router)
 router.include_router(progress.router)
 router.include_router(favorites.router)
 router.include_router(listening.router)

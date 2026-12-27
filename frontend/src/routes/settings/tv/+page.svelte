@@ -28,6 +28,11 @@
 		}
 	}
 
+	function connectA1() {
+		update({ action: 'a1' });
+		void tick().then(() => document.querySelector<HTMLElement>('[data-a1-open]')?.focus());
+	}
+
 	function focusAdd() {
 		void tick().then(() => add?.querySelector('button')?.focus());
 	}
@@ -98,7 +103,7 @@
 				<div class="source">
 					<div class="identity">
 						<strong>{source.name}</strong>
-						<span>{t(`television.${source.status}`)}{source.guide ? ' · XMLTV' : ''}</span>
+						<span>{source.id === 'a1' && snapshot.xplore ? t('television.operator') : t(`television.${source.status}`)}{source.guide ? ' · XMLTV' : ''}</span>
 					</div>
 					<div class="actions">
 						{#if source.id === snapshot.defaultId}
@@ -107,7 +112,7 @@
 							<Press disabled={snapshot.loading} onclick={() => update({ action: 'default', id: source.id })}>{t('television.makeDefault')}</Press>
 						{/if}
 						{#if source.id === 'a1'}
-							<Press disabled={snapshot.loading} onclick={() => update({ action: 'a1' })}>{t(source.status === 'connected' ? 'television.open' : 'television.login')}</Press>
+							<Press data-a1-open disabled={snapshot.loading} onclick={() => update({ action: 'a1' })}>{snapshot.xplore ? 'A1 Web · ' : ''}{t(source.status === 'connected' ? 'television.open' : 'television.login')}</Press>
 						{:else}
 							<Press disabled={snapshot.loading} onclick={() => update({ action: 'load', id: source.id })}>{t('television.refresh')}</Press>
 						{/if}
@@ -119,7 +124,7 @@
 			{/each}
 			<div class="actions add" bind:this={add}>
 				{#if !sources.some((source) => source.id === 'a1')}
-					<Press tone="go" disabled={snapshot.loading} onclick={() => update({ action: 'a1' })}>A1 Xplore TV</Press>
+					<Press tone="go" disabled={snapshot.loading} onclick={connectA1}>A1 Xplore TV</Press>
 				{/if}
 				<Press disabled={snapshot.loading} onclick={() => { adding = true; void tick().then(() => form?.querySelector('input')?.focus()); }}>
 					IPTV · M3U

@@ -342,6 +342,9 @@
 		}
 		if (path === '/api/tv/boxes') return answer({ boxes: [{ id: 1, name: 'Living room', listening: true, house: true, wakes: true }] });
 		if (path === '/api/tv/now') return answer(tvNow());
+		if (path === '/api/tv/a1/channels') return answer({ channels: [{ id: 2, name: 'TV' }], group: 17 });
+		if (path === '/api/tv/a1/now') return answer({ now: {} });
+		if (path === '/api/tv/a1/schedule') return answer({ schedule: [] });
 		// the television's mailbox: the house sends it nothing in a demo, so it waits as the real one does
 		if (path === '/api/tv/inbox') {
 			await new Promise((resolve) => setTimeout(resolve, 25000));

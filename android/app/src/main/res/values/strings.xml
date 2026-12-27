@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="tv_playback_error">Program se ne može reproducirati.</string>
+    <string name="tv_xplore_missing">Aplikacija A1 Xplore TV nije instalirana ili ne podržava ovaj odabir.</string>
     <string name="tv_operator_error">A1 Xplore TV se ne može otvoriti.</string>
     <string name="app_name" translatable="false">OPUS</string>
     <string name="failure_retrying">Pokušavam ponovno…</string>
