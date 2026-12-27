@@ -32,6 +32,7 @@ export const en = {
 	'television.m3u': 'M3U URL (HTTPS)',
 	'television.xml': 'XMLTV URL (optional)',
 	'television.playlist': 'Could not load the playlist.',
+	'television.channelsError': 'Could not load the channel list.',
 	'television.guideError': 'Could not load the TV guide.',
 	'television.noGuide': 'No listings for these channels.',
 	'television.invalid': 'Check the source name and URLs.',

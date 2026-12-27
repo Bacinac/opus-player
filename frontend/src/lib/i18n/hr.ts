@@ -32,6 +32,7 @@ export const hr = {
 	'television.m3u': 'M3U adresa (HTTPS)',
 	'television.xml': 'XMLTV adresa (neobavezno)',
 	'television.playlist': 'Popis programa nije moguće učitati.',
+	'television.channelsError': 'Popis kanala nije moguće učitati.',
 	'television.guideError': 'TV vodič nije moguće učitati.',
 	'television.noGuide': 'Vodič nema raspored za ove programe.',
 	'television.invalid': 'Provjerite naziv i adrese izvora.',

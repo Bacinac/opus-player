@@ -16,13 +16,19 @@
 		toggle: (channel: number) => void;
 	} = $props();
 
+	type Listings = {
+		now: Record<string, string>;
+		upcoming?: Record<string, Pick<Broadcast, 'start' | 'name'>[]>;
+	};
+
 	let root: HTMLElement;
 	let section = $state<Section>('live');
 	let lineup = $state.raw<Lineup>();
 	let selected = $state<Station>();
 	let at = $state<number>();
 	let clock = $state(Date.now() / 1000);
-	let current = $state.raw<Record<string, string>>({});
+	let guide = $state.raw<Listings>({ now: {} });
+	let reviewing = $state(false);
 	let day = $state('');
 	let schedule = $state.raw<Broadcast[]>([]);
 	let issue = $state(false);
@@ -37,7 +43,7 @@
 	let stations = $derived(section === 'favorites' ? favorite : all);
 	let sections = $derived<Section[]>(favorite.length
 		? ['live', 'guide', 'replay', 'favorites'] : ['live', 'guide', 'replay']);
-	let replay = $derived(section === 'replay');
+	let replay = $derived(selected ? reviewing : section === 'replay');
 	let dates = $derived(days(clock, replay));
 	let shows = $derived(shown(schedule, clock, replay));
 
@@ -50,6 +56,23 @@
 		});
 	}
 
+	function across(event: KeyboardEvent) {
+		if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
+			(event.key !== 'ArrowRight' && event.key !== 'ArrowLeft')) return;
+		const button = event.target;
+		if (!(button instanceof HTMLButtonElement)) return;
+		const ledger = button.closest('.ledger');
+		if (!ledger) return;
+		const actions = [...ledger.querySelectorAll<HTMLButtonElement>('.aside button:not(:disabled)')];
+		const index = actions.indexOf(button);
+		const target = event.key === 'ArrowRight'
+			? actions[index + 1]
+			: index === 0 ? ledger.querySelector<HTMLButtonElement>('.lines button.at') : actions[index - 1];
+		if (!target) return;
+		event.preventDefault();
+		target.focus();
+	}
+
 	function updateNow(station: Station, force = false) {
 		if (!lineup) return;
 		const size = lineup.group;
@@ -60,20 +83,19 @@
 		const requestId = ++nowRequest;
 		clearTimeout(pending);
 		pending = setTimeout(async () => {
-			const data = await request<{ now: Record<string, string> }>(
+			const data = await request<Listings>(
 				`/api/tv/a1/now?page=${group}`, {}, { failed: () => {} }
 			);
 			if (requestId !== nowRequest) return;
 			missing = !data;
-			if (!data) {
-				page = -1;
-				return;
-			}
-			const next = { ...current };
+			if (!data) page = -1;
+			const now = force ? {} : { ...guide.now };
+			const upcoming = force ? {} : { ...guide.upcoming };
 			for (const item of all.slice(group * size, (group + 1) * size)) {
-				next[item.id] = data.now[item.id] ?? '';
+				now[item.id] = data?.now[item.id] ?? '';
+				upcoming[item.id] = data?.upcoming?.[item.id] ?? [];
 			}
-			current = next;
+			guide = { now, upcoming };
 		}, 160);
 	}
 
@@ -86,6 +108,8 @@
 		loading = false;
 		if (!data?.channels.length || !Number.isInteger(data.group) || data.group < 1) {
 			issue = true;
+			await tick();
+			if (document.activeElement === document.body) root?.querySelector<HTMLButtonElement>('[data-retry]')?.focus();
 			return;
 		}
 		lineup = data;
@@ -100,16 +124,17 @@
 		focusList(at);
 	}
 
-	async function inspect(station: Station, date = dates[0]) {
+	async function inspect(station: Station, date?: string, catchUp = replay) {
 		const id = ++generation;
 		at = station.id;
+		reviewing = catchUp;
 		selected = station;
-		day = date;
+		day = date ?? days(clock, catchUp)[0];
 		schedule = [];
 		issue = false;
 		loading = true;
 		const data = await request<{ schedule: Broadcast[] }>(
-			`/api/tv/a1/schedule?channel=${station.id}&day=${date}`, {}, { failed: () => {} }
+			`/api/tv/a1/schedule?channel=${station.id}&day=${day}`, {}, { failed: () => {} }
 		);
 		if (id !== generation) return;
 		clock = Date.now() / 1000;
@@ -133,19 +158,25 @@
 		if (document.hidden) return;
 		clock = Date.now() / 1000;
 		if (selected && !dates.includes(day)) void inspect(selected);
-		if (selected || !lineup) return;
-		current = {};
+		if (selected) return;
+		if (!lineup) {
+			if (!loading && issue) void load();
+			return;
+		}
 		const station = stations.find((one) => one.id === at) ?? stations[0];
 		if (station) updateNow(station, true);
 	}
 
 	onMount(() => {
+		const panel = root;
+		panel.addEventListener('keydown', across);
 		void load();
 		const timer = setInterval(refresh, 60000);
 		document.addEventListener('visibilitychange', refresh);
 		return () => {
 			generation++;
 			nowRequest++;
+			panel.removeEventListener('keydown', across);
 			clearInterval(timer);
 			clearTimeout(pending);
 			document.removeEventListener('visibilitychange', refresh);
@@ -167,7 +198,7 @@
 			</div>
 		</div>
 	{:else}
-		<div class="guide-head" data-lands>
+		<div class="guide-head" data-lands={loading || undefined}>
 			<Choose as="row" chosen={[section]}
 				options={sections.map((key) => ({ key, label: t(`television.${key}`) }))} onpick={select} />
 			<Press tone="pill" disabled={opening} onclick={() => launch({ action: 'a1Section', section: 'vod' })}>{t('television.vod')}</Press>
@@ -178,8 +209,8 @@
 	{#if loading}
 		<p role="status">{t('television.loading')}</p>
 	{:else if issue}
-		<p role="alert">{t('television.guideError')}</p>
-		<Press onclick={() => selected ? inspect(selected, day) : load()}>{t('television.refresh')}</Press>
+		<p role="alert">{t(selected ? 'television.guideError' : 'television.channelsError')}</p>
+		<Press data-retry onclick={() => selected ? inspect(selected, day) : load()}>{t('television.refresh')}</Press>
 	{:else if selected}
 		{#if !shows.length}
 			<p role="status">{t('television.emptyDay')}</p>
@@ -205,42 +236,55 @@
 			</Ledger>
 		{/if}
 	{:else}
-		<Ledger items={stations} key={(station) => station.id} {at}
-			onat={(station) => { at = station.id; updateNow(station); }}
-			onpick={(station) => section === 'guide' || replay ? inspect(station) : launch(tune(station))}>
-			{#snippet line(station)}
-				<span class="main">{station.name}</span>
-				{#if stars.includes(station.id)}<span class="star" aria-hidden="true">★</span>{/if}
-			{/snippet}
-			{#snippet aside(station)}
-				<h2>{station.name}</h2>
-				{#if missing}
-					<p role="alert">{t('television.nowError')}</p>
-					<Press onclick={() => updateNow(station, true)}>{t('television.refresh')}</Press>
-				{:else if current[station.id]}
-					<p>{current[station.id]}</p>
-				{/if}
-				<div class="actions">
-					<Press tone="go" disabled={opening} onclick={() => launch(tune(station))}>{t('television.live')}</Press>
-					<Press onclick={() => { section = 'guide'; void inspect(station, days(clock, false)[0]); }}>{t('television.guide')}</Press>
-					<Press onclick={() => { section = 'replay'; void inspect(station, days(clock, true)[0]); }}>{t('television.replay')}</Press>
-					<Press tone="key" label={t(stars.includes(station.id) ? 'television.unstar' : 'television.star')}
-						onclick={() => {
-							if (section === 'favorites' && favorite.length === 1) section = 'live';
-							toggle(station.id);
-							focusList(station.id);
-						}}><span class:star={stars.includes(station.id)}>{stars.includes(station.id) ? '★' : '☆'}</span></Press>
-				</div>
-			{/snippet}
-		</Ledger>
+		<div data-lands>
+			<Ledger items={stations} key={(station) => station.id} {at}
+				onat={(station) => { at = station.id; updateNow(station); }}
+				onpick={(station) => section === 'guide' || replay ? inspect(station) : launch(tune(station))}>
+				{#snippet line(station)}
+					<span class="main">{station.name}<span class="programme">{guide.now[station.id] ?? ''}</span></span>
+					{#if stars.includes(station.id)}<span class="star" aria-hidden="true">★</span>{/if}
+				{/snippet}
+				{#snippet aside(station)}
+					<h2>{station.name}</h2>
+					{#if missing}
+						<p role="alert">{t('television.nowError')}</p>
+					{:else if guide.now[station.id]}
+						<p class="current">{guide.now[station.id]}</p>
+					{/if}
+					<div class="actions">
+						<Press onclick={() => inspect(station, undefined, false)}>{t('television.guide')}</Press>
+						<Press onclick={() => inspect(station, undefined, true)}>{t('television.replay')}</Press>
+						<Press tone="go" disabled={opening} onclick={() => launch(tune(station))}>{t('television.live')}</Press>
+						<Press tone="key" label={t(stars.includes(station.id) ? 'television.unstar' : 'television.star')}
+							onclick={() => {
+								if (section === 'favorites' && favorite.length === 1) section = 'live';
+								toggle(station.id);
+								focusList(station.id);
+							}}><span class:star={stars.includes(station.id)}>{stars.includes(station.id) ? '★' : '☆'}</span></Press>
+					</div>
+					{#if missing}
+						<Press onclick={() => updateNow(station, true)}>{t('television.refresh')}</Press>
+					{:else}
+						{#each guide.upcoming?.[station.id] ?? [] as show}
+							<p class="next"><span class="time">{formatTime(new Date(show.start * 1000))}</span>{show.name}</p>
+						{/each}
+					{/if}
+				{/snippet}
+			</Ledger>
+		</div>
 	{/if}
 </section>
 
 <style>
 	.guide-head, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
 	.guide-head { margin-bottom: 1.2rem; }
-	.actions { margin-top: 1rem; }
-	h2 { font-size: var(--fs-l); margin: .4rem 0; overflow-wrap: anywhere; }
+	.actions { margin: .25rem 0; gap: .55rem; }
+	.actions :global(button:not(.key)) { padding-inline: .8rem; }
+	.programme, .next, .current, h2 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+	.programme { display: block; min-height: 1.3em; font-weight: normal; color: var(--muted); font-size: var(--fs-s); }
+	.next, .current, [role="alert"] { margin: 0; }
+	.next .time { margin-right: .8rem; font-variant-numeric: tabular-nums; }
+	h2 { font-size: var(--fs-l); margin: .25rem 0; }
 	.time { color: var(--muted); font-size: var(--fs-s); }
 	.star { color: var(--accent); }
 	[role="alert"] { color: var(--danger); }
