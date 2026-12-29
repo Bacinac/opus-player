@@ -2,8 +2,11 @@ package biz.boskovic.opus.music
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.net.Uri
 import android.util.Log
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.get
 import androidx.core.net.toUri
 import androidx.media3.datasource.DataSourceBitmapLoader
 import biz.boskovic.opus.core.Opus
@@ -55,11 +58,19 @@ internal class RadioPlayer(
     private var logoJob: Job? = null
     private var coverJob: Job? = null
 
-    private suspend fun image(uri: Uri): ByteArray {
+    private suspend fun image(uri: Uri, stationLogo: Boolean = false): ByteArray {
         val bitmap = bitmaps.loadBitmap(uri).await()
         return withContext(Dispatchers.Default) {
             val out = ByteArrayOutputStream()
-            check(bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out))
+            // The host rounds playback art itself. JPEG would turn the list icon's transparent corners black.
+            val artwork = if (stationLogo && bitmap.hasAlpha()) {
+                createBitmap(bitmap.width, bitmap.height).also { target ->
+                    val canvas = Canvas(target)
+                    canvas.drawColor(bitmap[bitmap.width / 2, 0])
+                    canvas.drawBitmap(bitmap, 0f, 0f, null)
+                }
+            } else bitmap
+            check(artwork.compress(Bitmap.CompressFormat.JPEG, 92, out))
             out.toByteArray()
         }
     }
@@ -92,7 +103,7 @@ internal class RadioPlayer(
                 cover = null
                 val station = mediaItem?.mediaMetadata
                 if (station?.mediaType == MediaMetadata.MEDIA_TYPE_RADIO_STATION) {
-                    station.artworkUri?.let { uri -> logoJob = load { logo = image(uri) } }
+                    station.artworkUri?.let { uri -> logoJob = load { logo = image(uri, stationLogo = true) } }
                 }
                 invalidateState()
             }
