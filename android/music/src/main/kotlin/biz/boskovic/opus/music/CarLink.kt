@@ -9,6 +9,7 @@ import androidx.annotation.OptIn
 import androidx.car.app.CarContext
 import androidx.car.app.media.MediaPlaybackManager
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
@@ -31,6 +32,14 @@ class CarLink(private val carContext: CarContext) {
     val nowPlaying: String?
         get() = connection?.takeIf { it.isDone }
             ?.let { runCatching { it.get().currentMediaItem?.mediaId }.getOrNull() }
+
+    internal suspend fun observeCurrent(refresh: () -> Unit) {
+        val player = controller()
+        player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = refresh()
+        })
+        if (player.currentMediaItem != null) refresh()
+    }
 
     private suspend fun controller(): MediaController {
         val future = connection ?: MediaController.Builder(

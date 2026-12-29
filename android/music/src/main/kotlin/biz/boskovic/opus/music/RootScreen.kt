@@ -52,6 +52,18 @@ class RootScreen(carContext: CarContext, link: CarLink) : CarScreen(carContext, 
     private var radioDark = carContext.isDarkMode
     private var radioLoad: Job? = null
 
+    init {
+        lifecycleScope.launch {
+            try {
+                link.observeCurrent { invalidate() }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                android.util.Log.w("RootScreen", "Cannot observe the current media item", error)
+            }
+        }
+    }
+
     override fun updateArtists(art: Map<Uri, CarIcon>) {
         val current = states[MUSIC] as? Shelf.Ready ?: return
         states[MUSIC] = current.copy(art = art)
