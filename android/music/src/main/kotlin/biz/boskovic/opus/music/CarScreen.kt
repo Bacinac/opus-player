@@ -198,9 +198,12 @@ abstract class CarScreen(carContext: CarContext, protected val link: CarLink) : 
             .setTitle(meta.title ?: item.mediaId)
             .apply { meta.subtitle?.let { addText(it) } }
             .apply {
-                when {
-                    item.mediaId == link.nowPlaying -> setImage(nowPlayingIcon, Row.IMAGE_TYPE_ICON)
-                    else -> meta.artworkUri?.let { art[it] }?.let { setImage(it, Row.IMAGE_TYPE_LARGE) }
+                val current = item.mediaId == link.nowPlaying
+                if (current && meta.mediaType != MediaMetadata.MEDIA_TYPE_RADIO_STATION) {
+                    setImage(nowPlayingIcon, Row.IMAGE_TYPE_ICON)
+                } else {
+                    meta.artworkUri?.let { art[it] }?.let { setImage(it, Row.IMAGE_TYPE_LARGE) }
+                    if (current) setEndImage(nowPlayingIcon, Row.IMAGE_TYPE_ICON)
                 }
             }
             .apply { if (meta.isBrowsable == true) setBrowsable(true) }
