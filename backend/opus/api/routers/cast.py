@@ -33,7 +33,7 @@ from sqlalchemy import select
 from opus import auth, dac, house, library, stations
 from opus.api.routers import pictures
 from opus.api.routers.play import announcement_url, picture_url, stream_url
-from opus.api.routers.radio import play_url
+from opus.api.routers.radio import play_url, station_card
 from opus.api.routers.users import picked, profile_key, require_picked
 from opus.cards import artist_card, episode_card, movie_card, series_card
 from opus.db import SessionLocal
@@ -1034,9 +1034,7 @@ async def _shelf(key: str, lang: str) -> list[dict]:
     if key == "music":
         return [artist_card(a) for a in await library.get("/music/artists")]
     if key == "radio":
-        return [{"kind": "station", "id": s["id"], "title": s["name"],
-                 "subtitle": s["genre"] or s["country"] or "", "image": s["logo"], "url": s["url"]}
-                for s in await stations.listed()]
+        return [station_card(s) for s in await stations.listed()]
     raise HTTPException(404, "nothing to open in that place")
 
 

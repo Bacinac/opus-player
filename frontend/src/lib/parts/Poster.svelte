@@ -132,16 +132,9 @@
 		aspect-ratio: 1;
 		border-radius: 50%;
 	}
-	/* A station's picture is a logo, not a sleeve: some come as white marks on
-	   white, some as full-bleed artwork, and cropping them all to fill left a
-	   shelf where every tile had a different edge and a different ground. They
-	   are set whole on one ground with air around them, so the shelf reads as
-	   one row of stations rather than a wall of other people's design. */
 	.logo .art {
 		aspect-ratio: 1;
-		background: var(--logo-ground);
-		padding: 12%;
-		box-sizing: border-box;
+		background: transparent;
 	}
 	.logo img {
 		object-fit: contain;

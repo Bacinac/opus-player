@@ -100,3 +100,42 @@ def test_a_station_the_library_does_not_list_is_not_relayed(monkeypatch):
     with pytest.raises(HTTPException) as refused:
         run(radio.stream("http://192.168.1.12:8123/api/services/lock/open"))
     assert refused.value.status_code == 400
+
+
+@pytest.mark.parametrize("requested", ["1", None, "0"])
+def test_radio_metadata_is_negotiated_per_listener(monkeypatch, requested):
+    async def listed(url):
+        return {"url": url}
+
+    def station(request):
+        assert request.headers.get("icy-metadata") == ("1" if requested == "1" else None)
+        return httpx.Response(200, headers={"icy-metaint": "16000", "icy-name": "FM",
+                                            "set-cookie": "private=value"},
+                              stream=httpx.ByteStream(b"sample"))
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(station))
+    monkeypatch.setattr(radio.stations, "by_address", listed)
+    monkeypatch.setattr(radio.httpx, "AsyncClient", lambda **kwargs: client)
+    response = run(radio.stream("http://station.invalid/live", requested))
+    assert response.headers.get("icy-metaint") == ("16000" if requested == "1" else None)
+    assert response.headers.get("icy-name") == ("FM" if requested == "1" else None)
+    assert "set-cookie" not in response.headers
+    assert run(_drained(response)) == b"sample"
+    assert client.is_closed
+
+
+def test_radio_card_and_picture_share_the_library_address(monkeypatch):
+    address = "/api/pictures/42/radio"
+    card = radio.station_card({"id": 3, "url": "https://station.invalid/live", "logo": address,
+                        "name": "Student", "frequency": "100,5 MHz", "genre": "", "country": "HR"})
+    assert card["subtitle"] == "100,5 MHz · HR"
+    assert card["image"] == address and pictures.ours(address)
+    assert not pictures.ours(address + "/other")
+    seen = _library(monkeypatch, lambda asked: httpx.Response(200, content=b"webp"))
+
+    async def scenario():
+        response = await pictures.radio_logo(42, theme="dark", w=160)
+        assert await _drained(response) == b"webp"
+
+    run(scenario())
+    assert str(seen[0].url) == "http://library/api/pictures/42/radio?w=160&theme=dark"

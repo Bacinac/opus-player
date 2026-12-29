@@ -1,6 +1,8 @@
 package biz.boskovic.opus.music
 
 import android.content.Context
+import android.content.res.Configuration
+import androidx.car.app.CarContext
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.core.net.toUri
@@ -190,7 +192,7 @@ object MusicTree {
 
     private suspend fun stations(context: Context): List<MediaItem> {
         val list = JSONObject(OpusHttp.get(Car.client(context), "/api/radio/stations")).getJSONArray("stations")
-        return (0 until list.length()).map { station(list.getJSONObject(it)) }
+        return (0 until list.length()).map { station(context, list.getJSONObject(it)) }
     }
 
     /** Account-scoped favourites come from Player; Library still owns every
@@ -223,7 +225,15 @@ object MusicTree {
         emptyList()
     }
 
-    private fun station(card: JSONObject): MediaItem {
+    private fun station(context: Context, card: JSONObject): MediaItem {
+        val dark = (context as? CarContext)?.isDarkMode
+            ?: ((context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
+        val image = card.optString("image")
+        val logo = art(image)?.let { uri ->
+            if (image.endsWith("/radio")) {
+                uri.buildUpon().appendQueryParameter("theme", if (dark) "dark" else "light").build()
+            } else uri
+        }
         val item = MediaItem.Builder()
             .setMediaId(STATION + card.getInt("id"))
             .setUri(Opus.url(card.getString("play_url")))
@@ -231,7 +241,7 @@ object MusicTree {
                 MediaMetadata.Builder()
                     .setTitle(card.getString("title"))
                     .setSubtitle(card.optString("subtitle").ifEmpty { null })
-                    .setArtworkUri(art(card.optString("image")))
+                    .setArtworkUri(logo)
                     .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION)
                     .setIsBrowsable(false)
                     .setIsPlayable(true)
@@ -303,6 +313,7 @@ object MusicTree {
                 .setUri(stream(mediaId.removePrefix(TRACK).toLong(), "", Car.savesData(context)))
                 .build()
             mediaId.startsWith(STATION) -> station(
+                context,
                 JSONObject(OpusHttp.get(Car.client(context), "/api/radio/stations/${mediaId.removePrefix(STATION)}"))
             )
             else -> throw IllegalArgumentException("not playable: $mediaId")

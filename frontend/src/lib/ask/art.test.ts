@@ -36,3 +36,17 @@ describe('ground', () => {
 		expect(ground(null)).toBeNull();
 	});
 });
+
+test('station logos use the active theme on the shelf and in playback', async () => {
+	const { theme } = await import('../kit/theme.svelte');
+	const original = theme.theme;
+	try {
+		for (const mode of ['light', 'dark'] as const) {
+			theme.theme = mode;
+			expect(art('/api/pictures/42/radio', 320)).toBe(`/api/pictures/42/radio?w=320&theme=${mode}`);
+			expect(artAbroad('/api/pictures/42/radio', 640)).toBe(`${location.origin}/api/pictures/42/radio?w=640&theme=${mode}`);
+		}
+	} finally {
+		theme.theme = original;
+	}
+});

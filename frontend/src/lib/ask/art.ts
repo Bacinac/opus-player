@@ -5,10 +5,19 @@
 // draws it. What the player serves itself, the photographs, is its own address
 // already. Anything else is somebody else's server, which no screen asks.
 
+import { MediaQuery } from 'svelte/reactivity';
+import { theme } from '../kit/theme.svelte';
+
+const systemDark = new MediaQuery('(prefers-color-scheme: dark)');
+const RADIO = /^\/api\/pictures\/\d+\/radio$/;
 const PICTURE = /^\/api\/pictures\/\d+$/;
 
 export function art(url: string | null | undefined, edge: number): string {
 	if (!url) return '';
+	if (RADIO.test(url)) {
+		const dark = theme.theme === 'dark' || (theme.theme === 'system' && systemDark.current);
+		return `${url}?w=${edge}&theme=${dark ? 'dark' : 'light'}`;
+	}
 	if (PICTURE.test(url)) return `${url}?w=${edge}`;
 	return url.startsWith('/') ? url : '';
 }

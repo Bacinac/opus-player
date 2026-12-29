@@ -18,12 +18,14 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaConstants
@@ -69,9 +71,19 @@ class MusicService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
-        val sources = ListeningCache.source(this, OkHttpDataSource.Factory(Car.client(this)))
+        val upstream = OkHttpDataSource.Factory(Car.client(this))
+        val sources = ListeningCache.source(this, upstream)
+        val library = DefaultMediaSourceFactory(sources)
+        val live = DefaultMediaSourceFactory(upstream)
         val player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(sources))
+            .setMediaSourceFactory(object : MediaSource.Factory by library {
+                override fun createMediaSource(mediaItem: MediaItem): MediaSource =
+                    if (mediaItem.mediaMetadata.mediaType == MediaMetadata.MEDIA_TYPE_RADIO_STATION) {
+                        live.createMediaSource(mediaItem)
+                    } else {
+                        library.createMediaSource(mediaItem)
+                    }
+            })
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
                 true,
@@ -95,7 +107,7 @@ class MusicService : MediaLibraryService() {
             }
         })
         pictures = MoreExecutors.listeningDecorator(Executors.newSingleThreadExecutor())
-        session = MediaLibrarySession.Builder(this, player, Tree())
+        session = MediaLibrarySession.Builder(this, RadioPlayer(player), Tree())
             .setBitmapLoader(
                 CacheBitmapLoader(
                     DataSourceBitmapLoader.Builder(this)

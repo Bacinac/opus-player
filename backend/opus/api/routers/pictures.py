@@ -11,6 +11,7 @@ stands behind it is a cover by its number — the Library decides what a number
 is, so nothing here can be steered anywhere else."""
 
 import re
+from typing import Literal
 from urllib.parse import urlsplit
 
 import httpx
@@ -21,7 +22,7 @@ from opus import library
 
 router = APIRouter()
 
-ADDRESS = re.compile(r"^/api/pictures/\d+$")
+ADDRESS = re.compile(r"^/api/pictures/\d+(/radio)?$")
 
 # what the Library says about a picture that a browser needs in order to keep it
 CARRIED = ("content-length", "cache-control", "etag", "last-modified")
@@ -69,6 +70,12 @@ async def _through(path: str, kind: str, **params) -> StreamingResponse:
 @router.get("/pictures/{picture_id}")
 async def picture(picture_id: int, w: int = Query(320, ge=1, le=4096)):
     return await _through(f"/pictures/{picture_id}", "image/jpeg", w=w)
+
+
+@router.get("/pictures/{picture_id}/radio")
+async def radio_logo(picture_id: int, theme: Literal["light", "dark"] = "light",
+                     w: int = Query(320, ge=1, le=4096)):
+    return await _through(f"/pictures/{picture_id}/radio", "image/webp", w=w, theme=theme)
 
 
 @router.get("/tiles/{z}/{x}/{y}.png")

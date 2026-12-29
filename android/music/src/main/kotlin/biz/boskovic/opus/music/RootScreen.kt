@@ -12,6 +12,7 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** The car-app home: four tabs over the same shelf — artists, radio, what was
@@ -47,15 +48,27 @@ class RootScreen(carContext: CarContext, link: CarLink) : CarScreen(carContext, 
     private val states = HashMap<String, Shelf>()
     private val started = HashSet<String>()
     private var active = MUSIC
+    private var radioDark = carContext.isDarkMode
+    private var radioLoad: Job? = null
+
+    internal fun refreshRadioTheme() {
+        if (radioDark == carContext.isDarkMode) return
+        radioDark = carContext.isDarkMode
+        radioLoad?.cancel()
+        states.remove(RADIO)
+        started.remove(RADIO)
+        if (active == RADIO) invalidate()
+    }
 
     override fun onGetTemplate(): Template {
         val state = states.getOrPut(active) { Shelf.Loading }
         if (started.add(active)) {
             val tab = active
-            lifecycleScope.launch {
+            val load = lifecycleScope.launch {
                 states[tab] = prepare { groupsFor(tab) }
                 if (active == tab) invalidate()
             }
+            if (tab == RADIO) radioLoad = load
         }
         val builder = TabTemplate.Builder(onTab)
         builder.setHeaderAction(Action.APP_ICON)

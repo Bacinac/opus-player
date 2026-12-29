@@ -11,7 +11,7 @@ import socket
 from urllib.parse import urlencode
 
 import httpx
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Header, HTTPException, Query
 from fastapi.responses import StreamingResponse
 
 from opus import library, stations
@@ -35,12 +35,12 @@ def play_url(url: str) -> str:
     return f"/api/radio/stream?{urlencode({'u': url})}"
 
 
-def _card(s: dict) -> dict:
+def station_card(s: dict) -> dict:
     return {
         "kind": "station",
         "id": s["id"],
         "title": s["name"],
-        "subtitle": " · ".join(part for part in (s["genre"], s["country"]) if part),
+        "subtitle": " · ".join(part for part in (s.get("frequency"), s["genre"], s["country"]) if part),
         "image": s["logo"],
         "backdrop": None,
         "state": None,
@@ -56,7 +56,7 @@ def _card(s: dict) -> dict:
 async def every_station():
     """Every station. Not one profile's: the list is the house's, and the
     house's automation asks for it with no profile picked."""
-    return {"stations": [_card(s) for s in await _asked(stations.listed())]}
+    return {"stations": [station_card(s) for s in await _asked(stations.listed())]}
 
 
 @router.get("/radio/stations/{station_id}")
@@ -66,11 +66,11 @@ async def station(station_id: int):
     found = await _asked(stations.by_id(station_id))
     if found is None:
         raise HTTPException(404, "no such station")
-    return _card(found)
+    return station_card(found)
 
 
 @router.get("/radio/stream")
-async def stream(u: str = Query(...)):
+async def stream(u: str = Query(...), icy_metadata: str | None = Header(None, alias="Icy-MetaData")):
     """A station the page is not allowed to open for itself.
 
     Some are served over plain http and the player is not: a browser refuses to
@@ -103,7 +103,8 @@ async def stream(u: str = Query(...)):
     client = httpx.AsyncClient(timeout=httpx.Timeout(15, read=None), follow_redirects=True,
                                max_redirects=3, event_hooks={"request": [public]})
     try:
-        upstream = await client.send(client.build_request("GET", u), stream=True)
+        headers = {"Icy-MetaData": "1"} if icy_metadata == "1" else {}
+        upstream = await client.send(client.build_request("GET", u, headers=headers), stream=True)
     except httpx.HTTPError as exc:
         await client.aclose()
         raise HTTPException(502, f"the station could not be reached: {exc}") from exc
@@ -120,8 +121,13 @@ async def stream(u: str = Query(...)):
             await upstream.aclose()
             await client.aclose()
 
+    response_headers = {"Cache-Control": "no-store", "Vary": "Icy-MetaData"}
+    if icy_metadata == "1":
+        for key in ("icy-metaint", "icy-name", "icy-genre", "icy-br", "icy-url", "icy-pub"):
+            if key in upstream.headers:
+                response_headers[key] = upstream.headers[key]
     return StreamingResponse(
         pour(),
         media_type=upstream.headers.get("content-type", "audio/mpeg"),
-        headers={"Cache-Control": "no-store"},
+        headers=response_headers,
     )
