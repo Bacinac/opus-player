@@ -1,5 +1,22 @@
 package biz.boskovic.opus.music
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
+import android.util.Log
+import androidx.core.net.toUri
+import androidx.media3.datasource.DataSourceBitmapLoader
+import biz.boskovic.opus.core.Opus
+import biz.boskovic.opus.core.OpusHttp
+import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import androidx.annotation.OptIn
 import androidx.media3.common.ForwardingSimpleBasePlayer
 import androidx.media3.common.MediaItem
@@ -27,22 +44,76 @@ internal fun radioLines(station: String, title: String?, artist: String?, fallba
 
 // The queue must keep the station identity, even when the session displays a song.
 @OptIn(UnstableApi::class)
-internal class RadioPlayer(delegate: Player) : ForwardingSimpleBasePlayer(delegate) {
+internal class RadioPlayer(
+    delegate: Player, private val context: Context, private val scope: CoroutineScope
+) : ForwardingSimpleBasePlayer(delegate) {
     private var broadcast: MediaMetadata? = null
+
+    private val bitmaps = DataSourceBitmapLoader.Builder(context).build()
+    private var logo: ByteArray? = null
+    private var cover: ByteArray? = null
+    private var logoJob: Job? = null
+    private var coverJob: Job? = null
+
+    private suspend fun image(uri: Uri): ByteArray {
+        val bitmap = bitmaps.loadBitmap(uri).await()
+        return withContext(Dispatchers.Default) {
+            val out = ByteArrayOutputStream()
+            check(bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out))
+            out.toByteArray()
+        }
+    }
+
+    private suspend fun lookup(id: String, artist: String, title: String): ByteArray? {
+        val path = "/api/radio/stations/$id/artwork?artist=${Uri.encode(artist)}&title=${Uri.encode(title)}"
+        val url = JSONObject(OpusHttp.get(Car.client(context), path)).optString("cover_url")
+        if (!url.matches(Regex("/api/pictures/[0-9]+"))) return null
+        return image(Opus.url("$url?w=480").toUri())
+    }
+
+    private fun load(block: suspend () -> Unit) = scope.launch {
+        try {
+            block()
+            invalidateState()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w("RadioPlayer", "Cannot load radio artwork", error)
+        }
+    }
 
     init {
         delegate.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                logoJob?.cancel()
+                coverJob?.cancel()
                 broadcast = null
+                logo = null
+                cover = null
+                val station = mediaItem?.mediaMetadata
+                if (station?.mediaType == MediaMetadata.MEDIA_TYPE_RADIO_STATION) {
+                    station.artworkUri?.let { uri -> logoJob = load { logo = image(uri) } }
+                }
                 invalidateState()
             }
 
             override fun onMetadata(metadata: Metadata) {
-                if (delegate.currentMediaItem?.mediaMetadata?.mediaType != MediaMetadata.MEDIA_TYPE_RADIO_STATION) return
+                val item = delegate.currentMediaItem ?: return
+                if (item.mediaMetadata.mediaType != MediaMetadata.MEDIA_TYPE_RADIO_STATION) return
                 val icy = metadata.getFirstEntryOfType(IcyInfo::class.java)
                 val tags = MediaMetadata.Builder().populateFromMetadata(metadata).build()
-                if (icy == null && tags.title == null && tags.artist == null) return
-                broadcast = if (icy == null) tags else tags.buildUpon().setTitle(icy.title).build()
+                if (icy == null && tags.title == null && tags.artist == null && tags.artworkData == null) return
+                val next = if (icy == null) tags else tags.buildUpon().setTitle(icy.title).build()
+                if (next == broadcast) return
+                coverJob?.cancel()
+                broadcast = next
+                cover = next.artworkData
+                val name = item.mediaMetadata.title.toString()
+                val lines = radioLines(name, next.title?.toString(), next.artist?.toString(), null)
+                val artist = lines.detail?.takeIf { it.endsWith(" · $name") }?.removeSuffix(" · $name")
+                if (cover == null && artist != null && lines.title != name) {
+                    coverJob = load { cover = lookup(item.mediaId.removePrefix("station:"), artist, lines.title) }
+                }
                 invalidateState()
             }
         })
@@ -60,6 +131,8 @@ internal class RadioPlayer(delegate: Player) : ForwardingSimpleBasePlayer(delega
         val shown = base.buildUpon().setStation(name)
             .setTitle(lines.title).setDisplayTitle(lines.title)
             .setArtist(lines.detail).setSubtitle(lines.detail)
+            .setArtworkUri(if (cover == null && logo == null) station.artworkUri else null)
+            .setArtworkData(cover ?: logo, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
             .setAlbumTitle(tags?.albumTitle ?: name)
             .build()
         return state.buildUpon().setPlaylist(state.timeline, state.currentTracks, shown).build()

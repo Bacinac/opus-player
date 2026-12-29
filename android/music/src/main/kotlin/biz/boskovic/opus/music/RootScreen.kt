@@ -1,5 +1,6 @@
 package biz.boskovic.opus.music
 
+import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.car.app.CarContext
 import androidx.car.app.model.Action
@@ -50,6 +51,12 @@ class RootScreen(carContext: CarContext, link: CarLink) : CarScreen(carContext, 
     private var active = MUSIC
     private var radioDark = carContext.isDarkMode
     private var radioLoad: Job? = null
+
+    override fun updateArtists(art: Map<Uri, CarIcon>) {
+        val current = states[MUSIC] as? Shelf.Ready ?: return
+        states[MUSIC] = current.copy(art = art)
+        if (active == MUSIC) invalidate()
+    }
 
     internal fun refreshRadioTheme() {
         if (radioDark == carContext.isDarkMode) return

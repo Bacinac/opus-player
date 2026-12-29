@@ -31,6 +31,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.json.JSONException
 
@@ -66,7 +67,7 @@ abstract class CarScreen(carContext: CarContext, protected val link: CarLink) : 
 
     internal suspend fun prepare(block: suspend () -> List<Group>): Shelf = try {
         val groups = block()
-        Shelf.Ready(groups, coversOf(groups))
+        Shelf.Ready(groups, coversOf(groups.flatMap { it.items }.let { if (it.artists) it.take(12) else it }))
     } catch (error: IOException) {
         Shelf.Failed(message(error))
     } catch (error: JSONException) {
@@ -78,6 +79,10 @@ abstract class CarScreen(carContext: CarContext, protected val link: CarLink) : 
     internal fun sectioned(header: Header?, state: Shelf): SectionedItemTemplate {
         val builder = SectionedItemTemplate.Builder()
         header?.let { builder.setHeader(it) }
+        if (state is Shelf.Ready && state.groups.singleOrNull()?.items?.artists == true) {
+            builder.setAlphabeticalIndexingStrategy(SectionedItemTemplate.ALPHABETICAL_INDEXING_TITLE_AS_IS)
+            builder.setScrollStatePersistenceStrategy(SectionedItemTemplate.SCROLL_STATE_PRESERVE_INDEX)
+        }
         when (state) {
             is Shelf.Loading -> builder.setLoading(true)
             is Shelf.Failed -> builder.addSection(empty(state.message, null))
@@ -90,8 +95,34 @@ abstract class CarScreen(carContext: CarContext, protected val link: CarLink) : 
         return builder.build()
     }
 
-    private suspend fun coversOf(groups: List<Group>): Map<Uri, CarIcon> {
-        val uris = groups.flatMap { it.items }.mapNotNull { it.mediaMetadata.artworkUri }.distinct()
+    private val List<MediaItem>.artists: Boolean
+        get() = firstOrNull()?.mediaMetadata?.mediaType == MediaMetadata.MEDIA_TYPE_ARTIST
+
+    private var artistLoad: Job? = null
+    private var lastWindow: IntRange = IntRange.EMPTY
+
+    internal open fun updateArtists(art: Map<Uri, CarIcon>) = Unit
+
+    private fun visible(items: List<MediaItem>, art: Map<Uri, CarIcon>, start: Int, end: Int) {
+        if (start !in items.indices || end < start || end >= items.size) return
+        val window = (start - 4).coerceAtLeast(0)..(end + 8).coerceAtMost(items.lastIndex)
+        if (window == lastWindow) return
+        lastWindow = window
+        artistLoad?.cancel()
+        val nearby = items.slice(window)
+        val missing = nearby.filter { it.mediaMetadata.artworkUri?.let { uri -> uri !in art } == true }
+        if (missing.isEmpty()) return
+        artistLoad = lifecycleScope.launch {
+            val loaded = coversOf(missing)
+            if (loaded.isNotEmpty()) {
+                val keep = nearby.mapNotNull { it.mediaMetadata.artworkUri }.toSet()
+                updateArtists(art.filterKeys { it in keep } + loaded)
+            }
+        }
+    }
+
+    private suspend fun coversOf(items: List<MediaItem>): Map<Uri, CarIcon> {
+        val uris = items.mapNotNull { it.mediaMetadata.artworkUri }.distinct()
         val loaded = coroutineScope {
             uris.map { uri ->
                 async {
@@ -143,6 +174,11 @@ abstract class CarScreen(carContext: CarContext, protected val link: CarLink) : 
             )
             if (rows.isNotEmpty()) add(
                 RowSection.Builder()
+                    .apply {
+                        if (rows.artists) setOnItemVisibilityChangedListener { start, end ->
+                            visible(rows, art, start, end)
+                        }
+                    }
                     .apply { rows.forEach { addItem(row(it, art)) } }
                     .apply { (if (grid.isEmpty()) group.title else null)?.let { setTitle(it) } }
                     .build(),

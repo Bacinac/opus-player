@@ -90,3 +90,18 @@ def test_released_music_app_can_browse_the_player_contract(house, monkeypatch):
     assert search.status_code == 200
     assert search.json()[0]["id"] == 42
     assert {"title", "artist", "album", "codec"}.issubset(search.json()[0])
+
+
+def test_radio_artwork_from_paired_car(house, monkeypatch):
+    async def car_session(bearer):
+        return ("filip", PEOPLE["filip"].version) if bearer == "paired-car" else None
+
+    async def asked(path, **params):
+        assert path == "/music/radio/stations/7/artwork"
+        assert params == {"artist": "A & B", "title": "Song"}
+        return {"cover_url": "/api/pictures/9"}
+
+    monkeypatch.setattr(auth, "car_session", car_session)
+    monkeypatch.setattr(library, "get", asked)
+    assert get("/api/radio/stations/7/artwork?artist=A%20%26%20B&title=Song").json() == {
+        "cover_url": "/api/pictures/9"}

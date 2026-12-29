@@ -11,12 +11,12 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.UnstableApi
 import biz.boskovic.opus.core.Opus
 import biz.boskovic.opus.core.OpusHttp
-import java.text.Normalizer
+import java.text.Collator
 import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** The Player's shelf as a browse tree: root → artists → letter → artist →
+/** The Player's shelf as a browse tree: root → artists → artist →
  *  record → songs, and root → radio → station. */
 @OptIn(UnstableApi::class)
 object MusicTree {
@@ -27,7 +27,6 @@ object MusicTree {
     internal const val OFFLINE = "offline"
     internal const val ARTISTS = "artists"
     internal const val RADIO = "radio"
-    private const val LETTER = "letter:"
     private const val ARTIST = "artist:"
     private const val RELEASE = "release:"
     private const val OFFLINE_RELEASE = "offline-release:"
@@ -36,15 +35,11 @@ object MusicTree {
     private const val LIFETIME_MS = 6 * 60 * 60 * 1000L
 
     private val CROATIAN = Locale.forLanguageTag("hr")
-    private val LETTERS = "abcčćdđefghijklmnopqrsštuvwxyzž".toSet()
-    private val DIGRAPHS = setOf("dž", "lj", "nj")
-    private val NUMBERS = setOf(CharCategory.DECIMAL_DIGIT_NUMBER, CharCategory.LETTER_NUMBER, CharCategory.OTHER_NUMBER)
 
     private val playable = Recent<String, MediaItem>(2_000, LIFETIME_MS)
     private val recordOf = Recent<String, String>(2_000, LIFETIME_MS)
     private val recordSongs = Recent<String, List<MediaItem>>(100, LIFETIME_MS)
     private val searches = Recent<String, List<MediaItem>>(20, LIFETIME_MS)
-    private val shelf = Recent<Unit, Map<String, List<MediaItem>>>(1, LIFETIME_MS)
 
     /** Nothing browsed under one pairing is shown under the next, or after a refusal. */
     fun forget() {
@@ -52,7 +47,6 @@ object MusicTree {
         recordOf.clear()
         recordSongs.clear()
         searches.clear()
-        shelf.clear()
     }
 
     fun root(context: Context): MediaItem = folder(ROOT, "OPUS Music", MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
@@ -101,12 +95,11 @@ object MusicTree {
                 add(folder(ARTISTS, context.getString(R.string.lib_artists), MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS))
                 add(folder(RADIO, context.getString(R.string.lib_radio), MediaMetadata.MEDIA_TYPE_FOLDER_RADIO_STATIONS))
             }
-            parentId == ARTISTS -> letters(context)
+            parentId == ARTISTS -> artists(context)
             parentId == RECENT -> recent(context).onEach { playable[it.mediaId] = it }
             parentId == FAVORITES -> favorites(context)
             parentId == OFFLINE -> offlineAlbums(context)
             parentId == RADIO -> stations(context)
-            parentId.startsWith(LETTER) -> (shelf[Unit] ?: artists(context))[parentId.removePrefix(LETTER)].orEmpty()
             parentId.startsWith(ARTIST) -> records(context, parentId.removePrefix(ARTIST))
             parentId.startsWith(RELEASE) -> songs(context, parentId)
             parentId.startsWith(OFFLINE_RELEASE) -> offlineSongs(context, parentId)
@@ -114,39 +107,25 @@ object MusicTree {
         }
     }
 
-    private suspend fun letters(context: Context): List<MediaItem> =
-        artists(context).map { (letter, _) -> folder(LETTER + letter, letter, MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS) }
+    internal fun artistOrder(): Comparator<String> {
+        val collation = Collator.getInstance(CROATIAN).apply { strength = Collator.PRIMARY }
+        return Comparator { a, b -> collation.compare(a.trim(), b.trim()) }
+    }
 
-    private suspend fun artists(context: Context): Map<String, List<MediaItem>> {
+    private suspend fun artists(context: Context): List<MediaItem> {
         val list = JSONArray(OpusHttp.get(Car.client(context), "/api/library/music?order=title"))
-        val grouped = LinkedHashMap<String, MutableList<MediaItem>>()
+        val items = ArrayList<MediaItem>(list.length())
         for (i in 0 until list.length()) {
             val artist = list.getJSONObject(i)
             val title = artist.getString("title")
             val held = artist.optInt("held")
-            grouped.getOrPut(initial(title)) { mutableListOf() } += folder(
+            items += folder(
                 ARTIST + artist.getInt("id"), title, MediaMetadata.MEDIA_TYPE_ARTIST,
                 subtitle = if (held > 0) context.resources.getQuantityString(R.plurals.artist_held, held, held) else null,
-                art = art(artist.optString("image")),
+                art = art(artist.optString("image"), 160),
             )
         }
-        shelf[Unit] = grouped
-        return grouped
-    }
-
-    /** The letter a name files under, by the rule of `initialOf` in opus-ui's
-     *  letters.ts, so the car's folders are the rail's letters. */
-    internal fun initial(title: String): String {
-        val text = Normalizer.normalize(title.trim(), Normalizer.Form.NFC)
-        val first = text.firstOrNull() ?: return "#"
-        if (first in '0'..'9') return "#"
-        val lowered = text.take(2).lowercase(CROATIAN)
-        if (lowered in DIGRAPHS) return lowered[0].uppercase(CROATIAN) + lowered[1]
-        val letter = lowered[0]
-        if (letter in LETTERS) return letter.uppercase(CROATIAN)
-        val stripped = Normalizer.normalize(letter.toString(), Normalizer.Form.NFD)[0]
-        if (stripped in LETTERS) return stripped.uppercase(CROATIAN)
-        return if (letter.isLetter() || letter.category in NUMBERS) "?" else "#"
+        return items.sortedWith(compareBy(artistOrder()) { it.mediaMetadata.title.toString() })
     }
 
     private suspend fun records(context: Context, artistId: String): List<MediaItem> {
@@ -327,9 +306,9 @@ object MusicTree {
         return record to record.indexOfFirst { it.mediaId == mediaId }.coerceAtLeast(0)
     }
 
-    private fun art(url: String): Uri? {
+    private fun art(url: String, edge: Int = 640): Uri? {
         if (!url.startsWith("/")) return null
-        return Opus.url("$url?w=640").toUri()
+        return Opus.url("$url?w=$edge").toUri()
     }
 
     private fun folder(

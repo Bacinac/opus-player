@@ -131,3 +131,9 @@ async def stream(u: str = Query(...), icy_metadata: str | None = Header(None, al
         media_type=upstream.headers.get("content-type", "audio/mpeg"),
         headers=response_headers,
     )
+
+
+@router.get("/radio/stations/{station_id}/artwork")
+async def artwork(station_id: int, artist: str = Query(min_length=1, max_length=160),
+                  title: str = Query(min_length=1, max_length=240)):
+    return await _asked(library.get(f"/music/radio/stations/{station_id}/artwork", artist=artist, title=title))

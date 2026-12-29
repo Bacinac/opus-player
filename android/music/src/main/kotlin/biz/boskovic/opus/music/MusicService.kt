@@ -107,7 +107,7 @@ class MusicService : MediaLibraryService() {
             }
         })
         pictures = MoreExecutors.listeningDecorator(Executors.newSingleThreadExecutor())
-        session = MediaLibrarySession.Builder(this, RadioPlayer(player), Tree())
+        session = MediaLibrarySession.Builder(this, RadioPlayer(player, this, scope), Tree())
             .setBitmapLoader(
                 CacheBitmapLoader(
                     DataSourceBitmapLoader.Builder(this)
