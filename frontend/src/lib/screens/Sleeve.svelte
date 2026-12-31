@@ -44,7 +44,7 @@
 		shut: () => void;
 	} = $props();
 
-	const track = $derived(queue.current);
+	const track = $derived(queue.display);
 	// a device carrying the queue is the one that knows what is on it
 	const artist = $derived(cast.casting && cast.artist ? cast.artist : (track?.artist ?? ''));
 	const album = $derived(cast.casting && cast.album ? cast.album : (track?.album ?? ''));
@@ -63,11 +63,9 @@
 	const station = $derived(track && (track.url || track.live) ? track : null);
 	const dial = $derived(station ? station.album || station.title : '');
 	const onAir = $derived(
-		cast.casting
-			? [cast.title, cast.artist].filter(Boolean).join(' · ')
-			: station && station.title !== dial
-				? station.title
-				: ''
+		station && station.title !== dial
+			? [station.title, station.artist].filter(Boolean).join(' · ')
+			: ''
 	);
 
 	/** Made small rather than closed: the record plays on and the bar along the
@@ -96,7 +94,7 @@
 		}
 		// a station somebody here pressed is a thing put on, and what is put on
 		// opens; one merely found playing in the house is not
-		const adopted = tracks.length === 1 && tracks[0].id < 0 && !tracks[0].url;
+		const adopted = tracks.length === 1 && tracks[0].id < 0 && (!tracks[0].url || tracks[0].broadcast);
 		const already = sleeve.onScreen !== null && sleeve.onScreen === tracks[0]?.release_id;
 		if (!adopted && !already) sleeve.show();
 	});

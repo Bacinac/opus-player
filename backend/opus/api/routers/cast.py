@@ -33,7 +33,7 @@ from sqlalchemy import select
 from opus import auth, dac, house, library, stations
 from opus.api.routers import pictures
 from opus.api.routers.play import announcement_url, picture_url, stream_url
-from opus.api.routers.radio import play_url, station_card
+from opus.api.routers.radio import station_card
 from opus.api.routers.users import picked, profile_key, require_picked
 from opus.cards import artist_card, episode_card, movie_card, series_card
 from opus.db import SessionLocal
@@ -295,6 +295,7 @@ async def _vetted(tracks: list[CastTrack]) -> None:
                 raise HTTPException(502, str(exc)) from exc
             if listed is None:
                 raise HTTPException(400, "not a station the library lists")
+            t.id = -listed["id"]
         elif t.id <= 0:
             raise HTTPException(400, "not a song of the library's")
         if t.cover_url and not pictures.ours(t.cover_url):
@@ -316,7 +317,7 @@ def _station(config, t: CastTrack) -> dict:
 def _told(tracks: list[CastTrack]) -> list[dict]:
     """The tracks as the television opens them: a station with the address it is
     opened from, whoever ordered it."""
-    return [{**t.model_dump(), "play_url": play_url(t.url) if t.url else None} for t in tracks]
+    return [t.model_dump() for t in tracks]
 
 
 class PlayBody(BaseModel):
@@ -506,6 +507,19 @@ async def _volume(config) -> dict:
 _DAC_SOURCE = {"track": "library", "station": "radio", "external": "external"}
 
 
+async def _tuned(station_id: int | None) -> dict | None:
+    if not station_id:
+        return None
+    try:
+        station = await stations.by_id(station_id)
+    except library.LibraryError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    if not station:
+        return None
+    return CastTrack(id=-station_id, url=station["url"], title=station["name"],
+                     album=station["name"], cover_url=station["logo"]).model_dump()
+
+
 @router.get("/cast/state")
 async def state(output: str):
     config = await current_runtime()
@@ -519,6 +533,7 @@ async def state(output: str):
             "name": _dac_name(config), "transport": now["transport"],
             "title": now["title"], "artist": now["artist"], "album": now["album"],
             "source": _DAC_SOURCE.get(now["kind"]),
+            "station": await _tuned(now.get("station_id")),
             "position": now["position"], "duration": now["duration"], "index": now["index"],
             "volume": vol.get("volume"), "mute": vol.get("mute"),
             "track_id": now["track_id"], "release_id": now["release_id"],
@@ -534,7 +549,8 @@ async def state(output: str):
             "name": "OPUS TV",
             "transport": ("playing" if told.get("playing") else "paused") if told else "stopped",
             "title": told.get("title") or "", "artist": told.get("artist") or "",
-            "album": told.get("album") or "", "source": "library" if told else None,
+            "album": told.get("album") or "", "source": _DAC_SOURCE.get(told.get("kind")),
+            "station": await _tuned(-(told.get("item_id") or 0)) if told.get("kind") == "station" else None,
             "position": told.get("position"), "duration": told.get("duration"),
             "index": told.get("index"), "volume": vol, "mute": None,
             "track_id": told.get("track_id"), "release_id": told.get("release_id"),

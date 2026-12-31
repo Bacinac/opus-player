@@ -10,7 +10,7 @@ routing and the Player's translations are part of the compatibility check.
 import httpx
 
 from conftest import PEOPLE, run
-from opus import auth, library
+from opus import auth, library, stations
 from opus.main import app
 
 
@@ -103,5 +103,11 @@ def test_radio_artwork_from_paired_car(house, monkeypatch):
 
     monkeypatch.setattr(auth, "car_session", car_session)
     monkeypatch.setattr(library, "get", asked)
-    assert get("/api/radio/stations/7/artwork?artist=A%20%26%20B&title=Song").json() == {
-        "cover_url": "/api/pictures/9"}
+    async def station(station_id):
+        return {"id": station_id, "name": "FM", "logo": "/api/pictures/8/radio"}
+
+    monkeypatch.setattr(stations, "by_id", station)
+    expected = {"station_id": 7, "album": "FM", "artist": "A & B", "title": "Song",
+                "cover_url": "/api/pictures/9"}
+    assert get("/api/radio/stations/7/artwork?artist=A%20%26%20B&title=Song").json() == expected
+    assert get("/api/radio/stations/7/artwork?title=A%20%26%20B%20-%20Song").json() == expected

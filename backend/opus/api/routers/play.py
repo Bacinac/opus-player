@@ -239,7 +239,9 @@ def picture_url(config, address: str | None) -> str:
     nothing for no picture."""
     if not pictures.ours(address):
         return ""
-    return f"{_base(config)}{address}?w={HOUSE_EDGE}"
+    # DIDA's picture proxy accepts a numeric id only. The /radio suffix
+    # selects a theme for an OPUS screen, not a different picture.
+    return f"{_base(config)}{address.removesuffix('/radio')}?w={HOUSE_EDGE}"
 
 
 def _base(config) -> str:

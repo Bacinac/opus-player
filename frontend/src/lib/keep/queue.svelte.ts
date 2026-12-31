@@ -33,15 +33,21 @@ export type QueueTrack = {
 	/** a station's stream, kept alive by somebody else. When it is here the
 	    bytes are not ours and no ticket is asked for. */
 	url?: string | null;
-	/** where that station is opened from here: its own address when it is
-	    https, the player's relay when it is not */
-	play_url?: string | null;
+	listener?: string;
+	broadcast?: Broadcast;
 	/** something with no end and no track list — a station, whoever put it on.
 	    Said outright rather than guessed from a missing id: a record adopted
 	    from the streamer has no id of ours either, and guessing turned an album
 	    into a station with its sleeve, its songs and its words gone. */
 	live?: boolean;
 };
+
+export type Broadcast = Pick<QueueTrack, 'title' | 'artist' | 'album' | 'cover_url'>;
+
+function listener() {
+	return Array.from(crypto.getRandomValues(new Uint8Array(16)),
+		(byte) => byte.toString(16).padStart(2, '0')).join('');
+}
 
 const KEPT = 'opus-player-queue';
 
@@ -66,6 +72,21 @@ class QueueState {
 		return this.tracks[this.index] ?? null;
 	}
 
+	get display(): QueueTrack | null {
+		const track = this.current;
+		return track?.broadcast ? { ...track, ...track.broadcast } : track;
+	}
+
+	onAir({ title, artist, album, cover_url }: Broadcast) {
+		const station = this.current;
+		if (!station?.url && !station?.live) return false;
+		const old = station.broadcast;
+		if (old && title === old.title && artist === old.artist && album === old.album && cover_url === old.cover_url)
+			return false;
+		station.broadcast = { title, artist, album, cover_url };
+		return true;
+	}
+
 	get src(): string {
 		return this.srcAt(this.index);
 	}
@@ -75,7 +96,8 @@ class QueueState {
 	srcAt(index: number): string {
 		const track = this.tracks[index];
 		if (!track) return '';
-		return track.url ? (track.play_url ?? '') : `/api/play/track/${track.id}/stream`;
+		if (!track.url) return `/api/play/track/${track.id}/stream`;
+		return `/api/radio/stream?u=${encodeURIComponent(track.url)}&listener=${track.listener}`;
 	}
 
 	/** What follows, when something does and it is a file rather than a station:
@@ -93,6 +115,11 @@ class QueueState {
 	 *  not mean playing only the fourth song — the rest of the record follows,
 	 *  which is what putting a record on has always meant. */
 	play(tracks: QueueTrack[], from = 0, at = 0) {
+		for (const track of tracks) {
+			if (!track.url) continue;
+			track.listener = listener();
+			track.broadcast = undefined;
+		}
 		this.tracks = tracks;
 		this.index = Math.max(0, Math.min(from, tracks.length - 1));
 		this.position = at;
@@ -110,6 +137,7 @@ class QueueState {
 	 *  has to recognise what is on rather than start it again — and until it
 	 *  does, nothing anywhere can see what is playing. */
 	resume(tracks: QueueTrack[], from: number, at: number) {
+		for (const track of tracks) if (track.url) track.listener ??= listener();
 		this.tracks = tracks;
 		this.index = Math.max(0, Math.min(from, tracks.length - 1));
 		this.position = at;

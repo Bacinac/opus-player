@@ -58,6 +58,39 @@ test.each(['play', 'pause'])('native %s is idempotent against engine state', (co
 	expect(engine.toggle).not.toHaveBeenCalled();
 });
 
+test('radio artwork follows the song without replacing or restarting the station', async () => {
+	queue.play([{ ...track(-1), url: 'https://radio/fm', title: 'FM', live: true }]);
+	const station = queue.current;
+	const src = queue.src;
+	cast.active = 'stereo';
+	const poll = () => (cast as unknown as { poll(): Promise<void> }).poll();
+	const report = { transport: 'playing', title: 'Song', artist: 'Band', album: 'FM',
+		station: { id: -1, url: 'https://radio/fm', title: 'FM', artist: '', album: 'FM', cover_url: '/api/pictures/1/radio' },
+		source: 'radio', cover_url: '/api/pictures/1/radio' };
+	vi.stubGlobal('fetch', async () => Response.json(report));
+	await poll();
+	expect(queue.display?.title).toBe('Song');
+	report.cover_url = '/api/pictures/2';
+	await poll();
+	expect(queue.display?.cover_url).toBe('/api/pictures/2');
+	report.title = 'News';
+	report.artist = '';
+	report.cover_url = '/api/pictures/1/radio';
+	await poll();
+	expect(queue.display?.cover_url).toBe('/api/pictures/1/radio');
+	expect(queue.display?.artist).toBe('');
+	expect(queue.current).toBe(station);
+	expect(queue.current?.title).toBe('FM');
+	expect(queue.src).toBe(src);
+	report.station.url = 'https://radio/other';
+	report.station.id = -2;
+	report.album = report.station.title = 'Other FM';
+	await poll();
+	expect(queue.current?.id).toBe(-2);
+	expect(queue.display?.album).toBe('Other FM');
+	expect(queue.src).not.toBe(src);
+});
+
 test.each(['output', 'queue', 'track', 'stop'])('a deferred cast poll cannot overwrite a new %s', async (change) => {
 	let answer: (value: Response) => void = () => {};
 	vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => { answer = resolve; }));

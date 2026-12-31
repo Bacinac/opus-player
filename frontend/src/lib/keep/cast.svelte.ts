@@ -25,6 +25,7 @@ type CastReport = {
 	artist: string;
 	album: string;
 	source: string | null;
+	station?: Pick<QueueTrack, 'id' | 'url' | 'title' | 'artist' | 'album' | 'cover_url'> | null;
 	position: number | null;
 	duration: number | null;
 	index: number | null;
@@ -249,7 +250,8 @@ class CastState {
 			// a screen that is only showing somebody else's record must not
 			// report it as its own: the other screens would then mirror this
 			// echo instead of the device that is actually playing
-			if (!queue.current || this.watching) {
+			const track = queue.display;
+			if (!track || this.watching) {
 				if (said || photo) void this.report({ kind: 'none', playing: false, photo });
 				said = photo !== null;
 				return;
@@ -258,18 +260,18 @@ class CastState {
 			void this.report({
 				photo,
 				// a stream somebody else keeps alive is a station, whoever put it on
-				kind: queue.current.url ? 'station' : 'track',
-				item_id: queue.current.id,
+				kind: track.url ? 'station' : 'track',
+				item_id: track.id,
 				playing: queue.playing,
-				title: queue.current.title,
-				artist: queue.current.artist,
-				album: queue.current.album,
+				title: track.title,
+				artist: track.artist,
+				album: track.album,
 				position: queue.position,
-				duration: queue.current.duration_s,
+				duration: track.duration_s,
 				index: queue.index,
-				track_id: queue.current.id,
-				release_id: queue.current.release_id ?? null,
-				cover_url: queue.current.cover_url
+				track_id: track.id,
+				release_id: track.release_id ?? null,
+				cover_url: track.cover_url
 			});
 		}, 2000);
 	}
@@ -404,7 +406,8 @@ class CastState {
 				failed: () => {}
 			});
 			if (!got) continue;
-			if (got.source !== 'library') continue;
+			if (queue.current) return;
+			if (got.source !== 'library' && !got.station) continue;
 			if (got.transport !== 'playing' && got.transport !== 'paused') continue;
 			this.active = where;
 			this.transport = got.transport;
@@ -414,7 +417,8 @@ class CastState {
 			this.artist = got.artist ?? '';
 			this.album = got.album ?? '';
 			this.trackId = got.track_id ?? null;
-			queue.tracks = [{
+			if (got.station) this.tuned(got);
+			else queue.tracks = [{
 				id: got.track_id ?? -1,
 				position: 1,
 				title: got.title,
@@ -439,6 +443,15 @@ class CastState {
 
 	private configured(id: OutputId): boolean {
 		return this.outputs.some((o) => o.id === id);
+	}
+
+	private tuned(got: CastReport) {
+		if (!got.station) return;
+		if (queue.current?.url !== got.station.url) {
+			queue.resume([{ ...got.station, position: 1, duration_s: null, live: true }], 0, 0);
+			queue.attached = false;
+		}
+		queue.onAir({ ...got, cover_url: got.cover_url ?? null });
 	}
 
 	/** the output this queue should play on: the person's word first, then the
@@ -516,7 +529,7 @@ class CastState {
 			// back onto this screen, from where the device left off
 			this.active = 'browser';
 			this.stopPolling();
-			queue.startAt = this.position;
+			queue.startAt = queue.current?.url ? 0 : this.position;
 			queue.playing = true;
 		} else {
 			await this.begin();
@@ -620,7 +633,8 @@ class CastState {
 		// …unless what is on IS a station this player put on: then the device's
 		// title is the song playing on it, not a different record, and replacing
 		// the station with it would lose the station.
-		if (got.source && got.source !== 'library' && got.title && !queue.current?.url &&
+		if (got.station) this.tuned(got);
+		else if (got.source && got.source !== 'library' && got.title && !queue.current?.url && !queue.current?.live &&
 			(queue.tracks.length !== 1 || queue.current?.title !== got.title)) {
 			queue.tracks = [{
 				id: -1,
@@ -635,6 +649,8 @@ class CastState {
 			}];
 			queue.index = 0;
 		}
+		if (!got.station && got.source && got.source !== 'library' && got.title)
+			queue.onAir({ ...got, cover_url: got.cover_url ?? null });
 		this.transport = got.transport;
 		this.position = got.position ?? 0;
 		this.duration = got.duration ?? 0;

@@ -298,6 +298,7 @@
 		if (path === '/api/music/favorites') return answer({ tracks: clone(h.tracks.filter((t) => t.position === 2).slice(0, 5)) });
 		if (path.startsWith('/api/music/favorites/')) return answer({ ok: true });
 		if (path === '/api/radio/stations') return answer({ stations: [{ kind: 'station', id: 1, title: 'Radio Obala', subtitle: 'Coastal sounds, all day', image: h.artists[0].image, backdrop: null, state: null, overview: '', url: 'https://example.invalid/radio', play_url: '', square: true }] });
+		if (/^\/api\/radio\/stations\/\d+\/artwork$/.test(path)) return answer({ station_id: 1, album: 'Radio Obala', title: 'Radio Obala', artist: '', cover_url: h.artists[0].image });
 		if (path === '/api/explore/ways') return answer({ music: [] });
 		if (path === '/api/words') return answer({ hr: {}, en: {} });
 		if (path === '/api/explore' || path === '/api/explore/music') return answer({ rows: [{ key: 'trending', cards: [...owned].reverse() }] });

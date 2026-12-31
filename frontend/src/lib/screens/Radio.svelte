@@ -48,7 +48,6 @@
 				release_id: null,
 				channels: 2,
 				url: station.url ?? null,
-				play_url: station.play_url ?? null,
 				live: true
 			}
 		]);

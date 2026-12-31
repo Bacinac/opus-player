@@ -7,8 +7,10 @@ keeps alive to a screen that may not open it for itself.
 
 import asyncio
 import ipaddress
+import re
 import socket
 from urllib.parse import urlencode
+from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, Header, HTTPException, Query
@@ -69,8 +71,50 @@ async def station(station_id: int):
     return station_card(found)
 
 
+_listeners: dict[tuple[int, UUID], "Broadcast"] = {}
+
+
+class Broadcast:
+    title = ""
+
+    async def audio(self, chunks, interval: int):
+        # ICY interleaves one length byte and N * 16 metadata bytes after
+        # every interval of audio. HTTP chunk boundaries are unrelated.
+        left = interval
+        need = 0
+        block = bytearray()
+        async for chunk in chunks:
+            at = 0
+            while at < len(chunk):
+                if left:
+                    size = min(left, len(chunk) - at)
+                    yield chunk[at:at + size]
+                    left -= size
+                    at += size
+                elif not need:
+                    need = chunk[at] * 16
+                    at += 1
+                    if not need:
+                        left = interval
+                else:
+                    size = min(need, len(chunk) - at)
+                    block.extend(chunk[at:at + size])
+                    at += size
+                    need -= size
+                    if not need:
+                        match = re.search(rb"StreamTitle='(.*?)';", block, re.I)
+                        if match:
+                            try:
+                                self.title = match[1].decode()
+                            except UnicodeDecodeError:
+                                self.title = match[1].decode("latin-1")
+                        block.clear()
+                        left = interval
+
+
 @router.get("/radio/stream")
-async def stream(u: str = Query(...), icy_metadata: str | None = Header(None, alias="Icy-MetaData")):
+async def stream(u: str = Query(...), icy_metadata: str | None = Header(None, alias="Icy-MetaData"),
+                 listener: UUID | None = None):
     """A station the page is not allowed to open for itself.
 
     Some are served over plain http and the player is not: a browser refuses to
@@ -80,7 +124,8 @@ async def stream(u: str = Query(...), icy_metadata: str | None = Header(None, al
     Only a station the Library lists — a route that fetches what it is told is
     an open proxy — and a redirect is followed only to a public
     address, so a listed station cannot hand the relay a machine in the house."""
-    if await _asked(stations.by_address(u)) is None:
+    listed = await _asked(stations.by_address(u))
+    if listed is None:
         raise HTTPException(400, "not a station the library lists")
 
     asked = httpx.URL(u)
@@ -103,7 +148,7 @@ async def stream(u: str = Query(...), icy_metadata: str | None = Header(None, al
     client = httpx.AsyncClient(timeout=httpx.Timeout(15, read=None), follow_redirects=True,
                                max_redirects=3, event_hooks={"request": [public]})
     try:
-        headers = {"Icy-MetaData": "1"} if icy_metadata == "1" else {}
+        headers = {"Icy-MetaData": "1"} if listener or icy_metadata == "1" else {}
         upstream = await client.send(client.build_request("GET", u, headers=headers), stream=True)
     except httpx.HTTPError as exc:
         await client.aclose()
@@ -114,15 +159,24 @@ async def stream(u: str = Query(...), icy_metadata: str | None = Header(None, al
         raise HTTPException(502, f"the station answered {upstream.status_code}")
 
     async def pour():
+        key = (listed["id"], listener) if listener else None
+        live = Broadcast()
         try:
-            async for chunk in upstream.aiter_raw():
+            chunks = upstream.aiter_raw()
+            interval = upstream.headers.get("icy-metaint", "")
+            if key and re.fullmatch(r"[0-9]{1,9}", interval) and int(interval):
+                _listeners[key] = live
+                chunks = live.audio(chunks, int(interval))
+            async for chunk in chunks:
                 yield chunk
         finally:
+            if key and _listeners.get(key) is live:
+                del _listeners[key]
             await upstream.aclose()
             await client.aclose()
 
     response_headers = {"Cache-Control": "no-store", "Vary": "Icy-MetaData"}
-    if icy_metadata == "1":
+    if icy_metadata == "1" and not listener:
         for key in ("icy-metaint", "icy-name", "icy-genre", "icy-br", "icy-url", "icy-pub"):
             if key in upstream.headers:
                 response_headers[key] = upstream.headers[key]
@@ -134,6 +188,12 @@ async def stream(u: str = Query(...), icy_metadata: str | None = Header(None, al
 
 
 @router.get("/radio/stations/{station_id}/artwork")
-async def artwork(station_id: int, artist: str = Query(min_length=1, max_length=160),
-                  title: str = Query(min_length=1, max_length=240)):
-    return await _asked(library.get(f"/music/radio/stations/{station_id}/artwork", artist=artist, title=title))
+async def artwork(station_id: int, artist: str = Query("", max_length=4096),
+                  title: str = Query("", max_length=4096), listener: UUID | None = None):
+    found = await _asked(stations.by_id(station_id))
+    if found is None:
+        raise HTTPException(404, "no such station")
+    if listener:
+        live = _listeners.get((station_id, listener))
+        title, artist = (live.title if live else ""), ""
+    return await _asked(stations.broadcast(found, title, artist, wait=listener is None))

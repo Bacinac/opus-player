@@ -33,7 +33,7 @@ describe('queue', () => {
 	});
 
 	test('a station that stops is dropped, not finished', () => {
-		queue.play([track(0, { url: 'http://radio/x', play_url: '/api/radio/stream?u=x', live: true })]);
+		queue.play([track(-1, { url: 'http://radio/x', live: true })]);
 		queue.next();
 		expect(queue.playing).toBe(false);
 		// still there to be started again: a stream has no end to have reached
@@ -50,9 +50,9 @@ describe('queue', () => {
 		expect(queue.index).toBe(0);
 	});
 
-	test('a station plays from its own address and nothing is faded into after it', () => {
-		queue.play([track(1), track(0, { url: 'http://radio/x', play_url: '/api/radio/stream?u=x', live: true })]);
-		expect(queue.srcAt(1)).toBe('/api/radio/stream?u=x');
+	test('a station uses a separate relay session and is never crossfaded', () => {
+		queue.play([track(1), track(-1, { url: 'https://radio/x', live: true })]);
+		expect(queue.srcAt(1)).toMatch(/^\/api\/radio\/stream\?u=https%3A%2F%2Fradio%2Fx&listener=[0-9a-f]{32}$/);
 		expect(queue.nextSrc).toBe('');
 	});
 });

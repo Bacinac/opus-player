@@ -7,7 +7,7 @@
 	import { json, request } from '#lib/kit/index.js';
 	import Outputs from '#lib/parts/Outputs.svelte';
 	import PlayerBar from '#lib/parts/PlayerBar.svelte';
-	import { hasEngine, queue } from '#lib/keep/queue.svelte.js';
+	import { hasEngine, queue, type Broadcast } from '#lib/keep/queue.svelte.js';
 	import Sleeve from '#lib/screens/Sleeve.svelte';
 	import { sleeve } from '#lib/keep/sleeve.svelte.js';
 	import { surface } from '#lib/keep/surface.svelte.js';
@@ -32,12 +32,12 @@
 	 *  short enough that a three-minute song is still that song. */
 	const FADE = 5;
 
-	const track = $derived(queue.current);
+	const track = $derived(queue.display);
 	// A cast device can briefly report the song it is moving to before its queue
 	// index reaches the page. Do not let that transient report paint the next
 	// album on Home; for library tracks the queue is the selected source of truth.
 	const remoteTrack = $derived(Boolean(
-		cast.casting && track && (track.url || cast.trackId === track.id)
+		cast.casting && track && !track.url && !track.live && cast.trackId === track.id
 	));
 
 	// the bar lies across the bottom of the page, so the page has to know: a
@@ -59,6 +59,24 @@
 	const onEngine = $derived(
 		!cast.casting && surface.isTv && hasEngine()
 	);
+	$effect(() => {
+		const station = queue.current;
+		if (!station?.listener || cast.casting || !queue.playing) return;
+		const path = `/api/radio/stations/${-station.id}/artwork?listener=${station.listener}`;
+		let active = true;
+		let timer: ReturnType<typeof setTimeout>;
+		async function refresh() {
+			const now = await request<Broadcast>(path, {}, { failed: (error) => console.warn(error) });
+			if (!active || !station || queue.current !== station || cast.casting) return;
+			if (now && queue.onAir(now) && onEngine) {
+				const { title, artist, album, cover_url } = now;
+				onBox((box) => box.describe?.(title, artist, album, artAbroad(cover_url, 640)));
+			}
+			timer = setTimeout(refresh, 2500);
+		}
+		void refresh();
+		return () => { active = false; clearTimeout(timer); };
+	});
 	const fade = new Crossfade((active) => { handing = active; });
 	$effect(() => {
 		const decks = [audio, spare];
@@ -187,7 +205,7 @@
 		// a station's bytes are not ours, and the engine opens nothing that is not
 		// this origin's: every station goes through the relay, https or not
 		if (song.url) {
-			const relay = new URL(`/api/radio/stream?u=${encodeURIComponent(song.url)}`, location.origin).href;
+			const relay = new URL(queue.src, location.origin).href;
 			onBox((box) => box.play(relay, 0, '', '', '', 0));
 			return;
 		}
@@ -363,7 +381,7 @@
 			title={remoteTrack && cast.title ? cast.title : track.title}
 			subtitle={[
 				remoteTrack && cast.artist ? cast.artist : track.artist,
-				remoteTrack && cast.album ? cast.album : track.album
+				remoteTrack && cast.album ? cast.album : track.album === track.title && track.url ? '' : track.album
 			]
 				.filter(Boolean)
 				.join(' · ')}

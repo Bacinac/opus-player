@@ -23,10 +23,8 @@ export type Card = {
 	round?: boolean;
 	/** a record sleeve, which is square */
 	square?: boolean;
-	/** a station's stream, kept alive by somebody else, and where it is opened
-	    from here */
+	/** a station's stream, kept alive by somebody else */
 	url?: string | null;
-	play_url?: string | null;
 	runtime_min?: number | null;
 	/** whose record this is, on a card a catalogue offered */
 	artist?: string;

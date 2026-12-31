@@ -130,6 +130,7 @@ def test_radio_card_and_picture_share_the_library_address(monkeypatch):
                         "name": "Student", "frequency": "100,5 MHz", "genre": "", "country": "HR"})
     assert card["subtitle"] == "100,5 MHz · HR"
     assert card["image"] == address and pictures.ours(address)
+    assert play.picture_url(Config(stream_base="http://media:8098"), address) == "http://media:8098/api/pictures/42?w=640"
     assert not pictures.ours(address + "/other")
     seen = _library(monkeypatch, lambda asked: httpx.Response(200, content=b"webp"))
 

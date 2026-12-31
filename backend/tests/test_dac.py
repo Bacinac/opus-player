@@ -139,9 +139,21 @@ def test_a_station_is_named_by_the_list_and_its_song_by_the_station(monkeypatch)
         return {"id": 3, "name": "Yammat FM", "genre": "Alternative", "logo": "/api/pictures/4"}
 
     monkeypatch.setattr(dac, "_station", station)
-    said = talking_to(fake, monkeypatch, dac.now)
+    async def cover(path, **params):
+        assert params == {"title": "Shout", "artist": "Placebo"}
+        return {"cover_url": "/api/pictures/5"}
+
+    async def listen():
+        first = await dac.now()
+        assert first["cover_url"] == "/api/pictures/4"
+        await asyncio.sleep(0)
+        return await dac.now()
+
+    monkeypatch.setattr(library, "get", cover)
+    said = talking_to(fake, monkeypatch, listen)
     assert (said["kind"], said["station_id"]) == ("station", 3)
-    assert (said["title"], said["artist"], said["cover_url"]) == ("Placebo - Shout", "Yammat FM", "/api/pictures/4")
+    assert (said["title"], said["artist"], said["album"]) == ("Shout", "Placebo", "Yammat FM")
+    assert said["cover_url"] == "/api/pictures/5"
     assert said["crossfade"] == 3
 
 

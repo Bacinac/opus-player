@@ -149,6 +149,27 @@ def test_a_film_on_the_television_is_sent_to_a_place_in_it(house_tv):
     assert house_tv.control == {"command": "pause", "seq": 2}
 
 
+def test_radio_is_the_same_on_the_tv_and_in_the_house(house_tv, monkeypatch):
+    async def runtime():
+        return Config(tv_box="7", audio_output_multi="tv", stream_base="http://media:8098")
+
+    async def station(station_id):
+        assert station_id == 2
+        return {"name": "FM", "url": STATION, "logo": LOGO}
+
+    monkeypatch.setattr(cast, "current_runtime", runtime)
+    monkeypatch.setattr(cast.stations, "by_id", station)
+    house_tv.state = {"kind": "station", "item_id": -2, "playing": True, "title": "Song",
+                      "artist": "Band", "album": "FM", "cover_url": "/api/pictures/19"}
+    house_tv.state_at = cast.time.monotonic()
+    screen, house = run(cast.state("multi")), run(cast.tv_now())
+    assert screen["source"] == "radio"
+    assert screen["station"]["url"] == STATION and screen["station"]["cover_url"] == LOGO
+    assert screen["cover_url"] == "/api/pictures/19"
+    assert house["cover_url"] == "http://media:8098/api/pictures/19?w=640"
+    assert all(screen[k] == house[k] for k in ("title", "album", "artist"))
+
+
 @pytest.mark.parametrize(("cookies", "headers", "photos"), [
     ({"opus_session": person_cookie("gost"), auth.DEVICE_COOKIE: BOX_TOKEN}, {}, False),
     ({"opus_session": person_cookie("filip")}, {}, True),

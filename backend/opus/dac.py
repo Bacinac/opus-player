@@ -325,7 +325,8 @@ async def now() -> dict:
         return {**said, "kind": "announcement"}
     station = await _station(address)
     if station is not None:
-        return _station_said(said, current, station, monitor.stream_info(address))
+        playing = await stations.broadcast(station, current.get("Title", ""), current.get("Artist", ""))
+        return {**said, "kind": "station", "stream": monitor.stream_info(address), **playing}
     return {**said, "kind": "external",
             "title": current.get("Title") or address,
             "artist": current.get("Artist") or "", "album": current.get("Album") or ""}
@@ -383,12 +384,3 @@ async def _track_said(said: dict, current: dict, address: str, track_id: int) ->
             "album": song.get("album") or current.get("Album") or "",
             "cover_url": song.get("cover_url"), "codec": song.get("codec"),
             "sample_rate_hz": song.get("sample_rate_hz"), "bit_depth": song.get("bit_depth")}
-
-
-def _station_said(said: dict, current: dict, station: dict, stream) -> dict:
-    playing = current.get("Title") or ""
-    return {**said, "kind": "station", "station_id": station["id"],
-            "stream": stream,
-            "title": playing or station["name"],
-            "artist": station["name"] if playing else station["genre"] or "",
-            "cover_url": station["logo"]}
