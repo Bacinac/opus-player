@@ -9,9 +9,11 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
+import android.os.IBinder
 import android.os.Looper
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.car.app.CarAppService
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -20,12 +22,15 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.ForwardingTimeline
 import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.WrappingMediaSource
 import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaConstants
@@ -53,8 +58,41 @@ import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
 import org.json.JSONException
 
+// Media3 treats a chunked response without a byte length as live. The car
+// then receives an unknown position even while a library track is playing.
+@OptIn(UnstableApi::class)
+private class TrackSource(source: MediaSource) : WrappingMediaSource(source) {
+    override fun onChildSourceInfoRefreshed(timeline: Timeline) {
+        refreshSourceInfo(object : ForwardingTimeline(timeline) {
+            override fun getWindow(index: Int, window: Window, projectionUs: Long): Window {
+                super.getWindow(index, window, projectionUs)
+                window.liveConfiguration = null
+                if (window.durationUs == C.TIME_UNSET) {
+                    this@TrackSource.mediaItem.mediaMetadata.durationMs?.takeIf { it > 0 }?.let {
+                        window.durationUs = it * 1000
+                    }
+                }
+                return window
+            }
+        })
+    }
+}
+
 @OptIn(UnstableApi::class)
 class MusicService : MediaLibraryService() {
+    // Android Auto also binds the browser to the component that offers templates.
+    // CarAppService.onBind is final and returns ICarApp for every action.
+    private val car = lazy { MusicCarAppService(this).also { it.onCreate() } }
+
+    // A projected host may bind explicitly with a session identifier and no action.
+    private fun Intent.isCarApp(): Boolean = action == null || action == CarAppService.SERVICE_INTERFACE
+
+    override fun onBind(intent: Intent?): IBinder? =
+        if (intent != null && intent.isCarApp()) car.value.onBind(intent) else super.onBind(intent)
+
+    override fun onUnbind(intent: Intent): Boolean =
+        if (intent.isCarApp()) car.value.onUnbind(intent) else super.onUnbind(intent)
+
     private lateinit var session: MediaLibrarySession
     private lateinit var pictures: ListeningExecutorService
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
@@ -81,7 +119,7 @@ class MusicService : MediaLibraryService() {
                     if (mediaItem.mediaMetadata.mediaType == MediaMetadata.MEDIA_TYPE_RADIO_STATION) {
                         live.createMediaSource(mediaItem)
                     } else {
-                        library.createMediaSource(mediaItem)
+                        TrackSource(library.createMediaSource(mediaItem))
                     }
             })
             .setAudioAttributes(
@@ -130,6 +168,7 @@ class MusicService : MediaLibraryService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession = session
 
     override fun onDestroy() {
+        if (car.isInitialized()) car.value.onDestroy()
         scope.cancel()
         checkpoints.removeCallbacks(checkpoint)
         Kept.save(this, session.player)

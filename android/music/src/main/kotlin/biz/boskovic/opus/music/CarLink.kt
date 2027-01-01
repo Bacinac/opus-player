@@ -60,7 +60,7 @@ class CarLink(private val carContext: CarContext) {
     @Suppress("DEPRECATION")
     private suspend fun register(controller: MediaController) {
         val result = controller.sendCustomCommand(SessionCommand(PLATFORM_TOKEN, Bundle.EMPTY), Bundle.EMPTY).await()
-        val token = platformToken(result.extras) ?: return
+        val token = checkNotNull(platformToken(result.extras)) { "Missing platform media session token" }
         (carContext.getCarService(CarContext.MEDIA_PLAYBACK_SERVICE) as MediaPlaybackManager)
             .registerMediaPlaybackToken(MediaSessionCompat.Token.fromToken(token))
     }

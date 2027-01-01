@@ -42,6 +42,10 @@ class RootScreen(carContext: CarContext, link: CarLink) : CarScreen(carContext, 
     }
     private val onTab = object : TabTemplate.TabCallback {
         override fun onTabSelected(tabContentId: String) {
+            if (states[tabContentId] is Shelf.Failed) {
+                states.remove(tabContentId)
+                started.remove(tabContentId)
+            }
             active = tabContentId
             invalidate()
         }

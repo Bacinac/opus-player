@@ -1,12 +1,17 @@
 package biz.boskovic.opus.music
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.pm.ApplicationInfo
 import androidx.car.app.CarAppService
 import androidx.car.app.Session
 import androidx.car.app.validation.HostValidator
 
-class MusicCarAppService : CarAppService() {
+internal class MusicCarAppService(context: Context) : CarAppService() {
+    init {
+        attachBaseContext(context)
+    }
+
     // hosts_allowlist_sample carries the signing digests of Android Auto and the
     // Automotive host; the library ships it as a private resource and offers no
     // public equivalent, and Google's own media sample references it the same way.
